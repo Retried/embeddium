@@ -1,5 +1,6 @@
 package org.embeddedt.embeddium.gui.frame;
 
+import net.minecraft.client.gui.screens.Screen;
 import com.mojang.blaze3d.vertex.PoseStack;
 import me.jellysquid.mods.sodium.client.gui.options.control.ControlElement;
 import me.jellysquid.mods.sodium.client.util.Dim2i;
@@ -175,6 +176,10 @@ public class ScrollableFrame extends AbstractFrame {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double verticalAmount) {
+        // Shift + wheel goes to the control under the cursor first (sliders step their value), then scrolls as usual
+        if (Screen.hasShiftDown() && super.mouseScrolled(applyOffset(this.horizontalScrollBar, mouseX, false), applyOffset(this.verticalScrollBar, mouseY, false), verticalAmount)) {
+            return true;
+        }
         return (this.canScrollHorizontal && this.horizontalScrollBar.mouseScrolled(mouseX, mouseY, verticalAmount)) || (this.canScrollVertical && this.verticalScrollBar.mouseScrolled(mouseX, mouseY, verticalAmount)) || super.mouseScrolled(applyOffset(this.horizontalScrollBar, mouseX, false), applyOffset(this.verticalScrollBar, mouseY, false), verticalAmount);
     }
 
