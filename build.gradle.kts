@@ -168,6 +168,19 @@ dependencies {
 
     "runtimeOnlyNonPublishable"(fg.deobf("curse.maven:modernfix-790626:5288170"))
 
+    // Compatibility test with key mods from Valhelsia 5 (enable with -Pembeddium.compat_test)
+    if (rootProject.hasProperty("embeddium.compat_test")) {
+        listOf(
+            "maven.modrinth:create:1.19.2-0.5.1.i",
+            "maven.modrinth:flywheel:0.6.8.a",
+            "maven.modrinth:immersiveengineering:1.19.2-9.2.4-170",
+            "maven.modrinth:supplementaries:1.19.2-2.4.20",
+            "maven.modrinth:moonlight:1.19.2-2.3.7",
+            "maven.modrinth:quark:1.19.2-3.4-418",
+            "maven.modrinth:autoreglib:1.8.2-55",
+        ).forEach { "runtimeOnlyNonPublishable"(fg.deobf(it)) }
+    }
+
     annotationProcessor("net.fabricmc:sponge-mixin:0.12.5+mixin.0.8.5")
 
     compileOnly("io.github.llamalad7:mixinextras-common:0.3.5")

@@ -1,0 +1,54 @@
+# Runs the game tests with key mods from Valhelsia 5 (Create, Immersive Engineering, Supplementaries, Quark)
+# to catch mixin conflicts and crashes that only show up next to those mods
+name: compat-test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  compat-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: 17
+      - name: Initialize caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-compat-test-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties', 'build.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-compat-test-
+      - name: Run game tests with Valhelsia mods
+        uses: coactions/setup-xvfb@v1
+        with:
+          run: ./gradlew runGameTestCiClient -Pembeddium.compat_test
+      - name: Report errors
+        if: ${{ failure() }}
+        run: |
+          for f in run/crash-reports/*.txt; do
+            [ -f "$f" ] && echo "::error title=Crash report::$(head -n 60 "$f" | sed ':a;N;$!ba;s/\n/%0A/g')"
+          done
+          if [ -f run/logs/latest.log ]; then
+            echo "::warning title=latest.log errors::$(grep -E 'ERROR|Exception|Caused by|Mixin' run/logs/latest.log | head -n 60 | sed ':a;N;$!ba;s/\n/%0A/g')"
+          fi
+          true
+      - name: Upload test artifacts
+        uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: Embeddium-CompatTestData
+          path: |
+            run/logs
+            run/crash-reports
+          if-no-files-found: ignore
