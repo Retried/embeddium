@@ -89,6 +89,21 @@ Już sprawdzone: większość poprawek LGPL z Sodium 0.5.x Embeddium 1.19.2 ma w
 | Trudna | Sprzętowe kopiowanie przy blitach render targetów | `27d96446` | PolyForm, tylko clean-room |
 | Trudna | Nowy, mniejszy format wierzchołków z Sodium 0.6 | `efb11d8e` | PolyForm, tylko clean-room |
 
+### Z dodatkowych repozytoriów
+
+Przejrzane forki: [SodiumDynamicLights](https://github.com/Retried/SodiumDynamicLights), [SodiumExtras](https://github.com/Retried/SodiumExtras) i [TexTrue's Embeddium Options](https://github.com/Retried/textrues-embeddium-options). Wszystkie trzy są na licencji **MIT**, którą można łączyć z LGPL-3.0, jeśli zostawi się informację o autorach i licencji (tak jak już jest z `licenses/rso.txt`).
+
+Razem odpowiadają one za funkcje Rubidium Extra, którego Valhelsia 5 używa, a który nie działa z Embeddium. Dynamiczne światło i dodatki najlepiej wypuścić jako **osobne mody dla 1.19.2**, a nie wbudowywać w Embeddium. Embeddium zostaje wtedy czystym modem wydajnościowym, a paczka dostaje zamiennik Rubidium Extra.
+
+| Trudność | Propozycja | Repozytorium | Licencja |
+|---|---|---|---|
+| Łatwa | Tryb edycji suwaków w ekranie opcji: po kliknięciu wartość zmienia się strzałkami, co ułatwia precyzyjne ustawianie. Embeddium ma już resztę GUI z tego moda (zakładki, wyszukiwarkę, przycisk paczek shaderów) i oznacza ten mod jako niekompatybilny, więc brakuje tylko tej funkcji. | textrues-embeddium-options (`MixinSliderControlElement`) | MIT |
+| Łatwa | Przenieść ustawienia z `rubidium_extras.toml` w Valhelsii (wysokość chmur, mgła, pełny ekran bez ramki, licznik FPS, dystans bytów) do `sodiumextras-client.toml`, żeby po zamianie modów paczka wyglądała tak samo. | SodiumExtras + config Valhelsii | MIT |
+| Średnia | Wersja SodiumExtras dla 1.19.2 Forge: licznik FPS, pełny ekran bez ramki, wyłączanie mgły i cienia czcionki, wysokość chmur, culling bytów i block entities po odległości, True Darkness. Projekt ma już cel `1.20.1-forge` (Forge legacy) zbudowany na Embeddium 0.3, więc trzeba dodać `versions/1.19.2-forge` i dopasować różnice API 1.19.2 → 1.20.1. | SodiumExtras | MIT |
+| Średnia | Wersja SodiumDynamicLights dla 1.19.2 Forge: dynamiczne światło od pochodni w ręce, płonących bytów, TNT itd. Mixiny do Sodium celują w `me.jellysquid...LightDataAccess` i `FlatLightPipeline`, które Embeddium 0.3 na 1.19.2 ma pod tymi samymi nazwami. Do zrobienia jak wyżej: nowy cel `1.19.2-forge` i różnice API świata. | SodiumDynamicLights | MIT |
+| Średnia | Strony ustawień obu modów przez wbudowane API Embeddium (`OptionGUIConstructionEvent`) zamiast osobnego Sodium Options API, którego nie ma w repo i które trzeba budować lokalnie. Wtedy na 1.19.2 nie jest potrzebna żadna dodatkowa biblioteka. | SodiumExtras, SodiumDynamicLights | MIT |
+| Średnia | Testy w CI (`compat-test`) rozszerzone o te dwa mody, żeby wyłapać konflikty mixinów z Embeddium. | to repo | — |
+
 ---
 
 ## Oryginalny opis Embeddium
