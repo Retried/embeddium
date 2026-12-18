@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -28,9 +29,17 @@ public class GraphicsAdapterProbe {
 
         // We rely on separate detection logic for Linux because Oshi fails to find GPUs without
         // display outputs, and we can also retrieve the driver version for NVIDIA GPUs this way.
-        var results = OSInfo.getOS() == OSInfo.OS.LINUX
-                ? findAdaptersLinux()
-                : findAdaptersCrossPlatform();
+        List<GraphicsAdapterInfo> results;
+
+        try {
+            results = OSInfo.getOS() == OSInfo.OS.LINUX
+                    ? findAdaptersLinux()
+                    : findAdaptersCrossPlatform();
+        } catch (Throwable t) {
+            LOGGER.error("Failed to find graphics adapters!", t);
+            ADAPTERS = Collections.emptyList();
+            return;
+        }
 
         if (results.isEmpty()) {
             LOGGER.warn("No graphics cards were found. Either you have no hardware devices supporting 3D acceleration, or " +
@@ -106,7 +115,8 @@ public class GraphicsAdapterProbe {
 
     public static Collection<GraphicsAdapterInfo> getAdapters() {
         if (ADAPTERS == null) {
-            throw new RuntimeException("Graphics adapters not probed yet");
+            LOGGER.error("Graphics adapters not probed yet; returning an empty list.");
+            return Collections.emptyList();
         }
 
         return ADAPTERS;
