@@ -52,6 +52,7 @@ Inne:
 - `mods.toml` wymaga `minecraft [1.19.2]` i `forge [43.3.8,)`, więc zła wersja daje czytelny komunikat zamiast crasha.
 - Mixin kompatybilności z BrandonsCore wskazuje klasę po nazwie (`@Pseudo`), więc build nie potrzebuje już jara BrandonsCore dla 1.20.1 ani mavena covers1624.
 - CI: testy w grze i jar jako artefakt dla pull requestów.
+- Moduł paczek shaderów jest wyłączony: zakładka „Shader Packs...” (otwierająca Oculusa/Iris) nie pojawia się w ustawieniach wideo (`ENABLE_SHADER_PACK_BUTTON` w `EmbeddiumVideoOptionsScreen`). Wszystkie propozycje związane z shaderami są na liście odłożonych.
 - Nowa opcja „Use Smooth Entity Lighting” (Jakość w ustawieniach wideo, domyślnie wyłączona), przeniesiona z gałęzi Embeddium 1.16.5. Oświetlenie bytów i obrazów zmienia się płynnie przy przechodzeniu między blokami.
 - Test zgodności w CI (`compat-test`): testy w grze z modami z Valhelsii 5 (Create + Flywheel, Immersive Engineering, Supplementaries + Moonlight, Quark + AutoRegLib) w wersjach 1.19.2 Forge z Modrinth. Lokalnie: `./gradlew runGameTestCiClient -Pembeddium.compat_test`.
 - Wydania: wypchnięcie taga (np. `0.3.32`) buduje jar release bez sufiksu beta, uruchamia testy w grze i tworzy GitHub Release z jarem. Workflow można też uruchomić ręcznie dla istniejącego taga. Stary krok `publishMods` (publikacja na CurseForge/Modrinth oryginału) został usunięty.
@@ -64,7 +65,6 @@ Pominięte, bo poprawiany kod nie istnieje w 1.19.2: pozycje w vertex buffer wri
 
 | Trudność | Propozycja |
 |---|---|
-| Trudna | Port Oculusa 1.19.2 na wewnętrzne API Embeddium (Sodium 0.5), wzorowany na wsparciu Embeddium w Oculusie 1.6.15+ dla 1.20.1 (Oculus jest na LGPL-3.0). Bez tego Valhelsia z Embeddium nie ma shaderów. |
 | Trudna | Zamiennik Rubidium Extra dla Embeddium 1.19.2 (dynamiczne światło, FPS counter, zanikanie chunków itd.) albo warstwa zgodności. |
 | Trudna | Wybrane funkcje Embeddium 1.0 (1.21), np. nowe API opcji i uproszczony pipeline światła Forge. Wymagają dużego przepisania pod API Forge 1.19.2. |
 
@@ -103,6 +103,18 @@ Razem odpowiadają one za funkcje Rubidium Extra, którego Valhelsia 5 używa, a
 | Średnia | Wersja SodiumDynamicLights dla 1.19.2 Forge: dynamiczne światło od pochodni w ręce, płonących bytów, TNT itd. Mixiny do Sodium celują w `me.jellysquid...LightDataAccess` i `FlatLightPipeline`, które Embeddium 0.3 na 1.19.2 ma pod tymi samymi nazwami. Do zrobienia jak wyżej: nowy cel `1.19.2-forge` i różnice API świata. | SodiumDynamicLights | MIT |
 | Średnia | Strony ustawień obu modów przez wbudowane API Embeddium (`OptionGUIConstructionEvent`) zamiast osobnego Sodium Options API, którego nie ma w repo i które trzeba budować lokalnie. Wtedy na 1.19.2 nie jest potrzebna żadna dodatkowa biblioteka. | SodiumExtras, SodiumDynamicLights | MIT |
 | Średnia | Testy w CI (`compat-test`) rozszerzone o te dwa mody, żeby wyłapać konflikty mixinów z Embeddium. | to repo | — |
+
+### Odłożone na później: shadery
+
+Na razie nie robimy nic, co dotyczy paczek shaderów. Wrócimy do tego później.
+
+| Trudność | Propozycja | Uwagi |
+|---|---|---|
+| Trudna | Port Oculusa 1.19.2 na wewnętrzne API Embeddium (Sodium 0.5), wzorowany na wsparciu Embeddium w Oculusie 1.6.15+ dla 1.20.1. | Oculus jest na LGPL-3.0. Bez tego Valhelsia z Embeddium nie ma shaderów. |
+| Łatwa | Włączyć z powrotem zakładkę „Shader Packs...” (`ENABLE_SHADER_PACK_BUTTON = true`), gdy będzie zgodny Oculus. | Zależy od punktu wyżej. |
+| Średnia | Dopasować zakres wersji Oculusa w `mods.toml` (dziś `(1.6.15,)`) do sportowanego Oculusa. | Zależy od portu. |
+| Średnia | Dodać Oculusa i paczkę shaderów z Valhelsii (Complementary) do testu `compat-test`. | Zależy od portu. |
+| Łatwa | Sprawdzić optymalizację render passów z aktywnymi shaderami (dziś jest wtedy wyłączona przez `ShaderModBridge`). | Zależy od portu. |
 
 ---
 
