@@ -4,12 +4,12 @@ name: compat-test
 
 on:
   push:
-  pull_request:
   workflow_dispatch:
 
 jobs:
   compat-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - name: Checkout sources
         uses: actions/checkout@v4
@@ -32,7 +32,7 @@ jobs:
       - name: Run game tests with Valhelsia mods
         uses: coactions/setup-xvfb@v1
         with:
-          run: ./gradlew runGameTestCiClient -Pembeddium.compat_test
+          run: timeout --signal=KILL 20m ./gradlew runGameTestCiClient -Pembeddium.compat_test
       - name: Report errors
         if: ${{ failure() }}
         run: |
@@ -40,6 +40,7 @@ jobs:
             [ -f "$f" ] && echo "::error title=Crash report::$(head -n 60 "$f" | sed ':a;N;$!ba;s/\n/%0A/g')"
           done
           if [ -f run/logs/latest.log ]; then
+            echo "::error title=latest.log (last lines)::$(tail -n 50 run/logs/latest.log | cut -c1-300 | sed ':a;N;$!ba;s/\n/%0A/g')"
             echo "::warning title=latest.log errors::$(grep -E 'ERROR|Exception|Caused by|Mixin' run/logs/latest.log | head -n 60 | sed ':a;N;$!ba;s/\n/%0A/g')"
           fi
           true
