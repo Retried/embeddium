@@ -2,6 +2,90 @@
 
 # Embeddium
 
+> [!NOTE]
+> **To jest fork Embeddium przygotowany pod Minecraft 1.19.2 i paczkę Valhelsia 5 (5.3.0).**
+> Nie jest wspierany przez autora Embeddium (embeddedt) ani przez CaffeineMC. Błędy z tej wersji zgłaszaj w [Issues tego repozytorium](https://github.com/Retried/embeddium/issues).
+
+## O tym forku
+
+| | |
+|---|---|
+| Minecraft | 1.19.2 |
+| Forge | 43.3.8 (wersja używana przez Valhelsię 5.3.0) |
+| Wersja moda | 0.3.32 |
+| Gałąź | `19.2/valhelsia` (bazuje na `19.2/modernized` z Embeddium 0.3.31) |
+| Licencja | LGPL-3.0, tak jak oryginał |
+
+Cel: przenieść do 1.19.2 najnowsze poprawki z gałęzi Embeddium dla 1.21 oraz bezpieczne poprawki z Sodium, bez psucia kompatybilności z modami z Valhelsii.
+
+### Instalacja w Valhelsii 5
+
+1. Pobierz jar z artefaktów najnowszego zielonego runu w zakładce [Actions](https://github.com/Retried/embeddium/actions) (artefakt `Embeddium` lub `Embeddium-PR`). Użyj pliku bez `-slim` i `-sources`.
+2. Wrzuć go do folderu `mods`. Jeśli w paczce jest Rubidium, usuń go, bo Embeddium go zastępuje.
+3. Oculus musi być w wersji nowszej niż 1.6.15.
+
+### Budowanie i testy
+
+- `./gradlew build` buduje jar (wymaga JDK 17).
+- `./gradlew runGameTestCiClient` uruchamia automatyczne testy w grze (na serwerze bez monitora przez `xvfb-run`).
+- GitHub Actions na każdym pushu i pull requeście budują moda, uruchamiają testy w grze i udostępniają jar jako artefakt. Workflow można też uruchomić ręcznie.
+
+## Zmiany względem oryginalnego Embeddium 0.3.31 (1.19.2)
+
+Przeniesione z gałęzi Embeddium dla 1.21:
+- Poprawka render passa przy modelach wielowarstwowych. Bloki z nakładanymi teksturami nie renderują już złej warstwy na wierzchu.
+- Adaptacyjne czekanie CPU na GPU (render-ahead fencing). Zastępuje wczesne sprawdzanie sterowników Intel Gen7, które zostało usunięte.
+- Bufory meshy chunków rosną tylko tyle, ile trzeba, co zmniejsza zużycie pamięci.
+- Wyższy priorytet mixinu `ShaderInstance`, więc mniej konfliktów z innymi modami.
+
+Przeniesione z Sodium (kod z okresu licencji LGPL):
+- Błąd wykrywania karty graficznej nie wywala już gry przy starcie.
+
+Inne:
+- Build pod Forge 43.3.8, wersja 0.3.32.
+- CI: testy w grze i jar jako artefakt dla pull requestów.
+
+Pominięte, bo poprawiany kod nie istnieje w 1.19.2: pozycje w vertex buffer writerze (API `BufferBuilder` z 1.21), flush chunk vertex consumerów i culling bytów na smyczy.
+
+## Propozycje dalszych zmian
+
+### Z Embeddium
+
+| Trudność | Propozycja |
+|---|---|
+| Łatwa | Dodać w `mods.toml` wymagania `minecraft [1.19.2]` i `forge [43.3.8,)`, żeby zła wersja dawała czytelny komunikat zamiast crasha. |
+| Łatwa | Workflow wydania: tag buduje jar release (bez sufiksu beta) i dołącza go do GitHub Release. |
+| Łatwa | Usunąć lub podmienić na 1.19.2 zależność kompilacyjną BrandonsCore (obecnie wersja dla 1.20.1). |
+| Średnia | Opcja „gładkie oświetlenie bytów” (smooth entity lighting) z gałęzi Embeddium 1.16.5. Na 1.19.2 jej brakuje. |
+| Średnia | Testy w CI z kluczowymi modami z Valhelsii 5.3.0 (np. Create, Oculus) w `extra-mods`. |
+| Średnia | Sprawdzić zgodność z wersją Oculusa z paczki i dopasować zakres wersji w `mods.toml`. |
+| Trudna | Wybrane funkcje Embeddium 1.0 (1.21), np. nowe API opcji i uproszczony pipeline światła Forge. Wymagają dużego przepisania pod API Forge 1.19.2. |
+
+### Z Sodium
+
+**Ograniczenie licencyjne.** Sodium od wersji 0.6 jest na licencji PolyForm Shield 1.0.0, której nie da się łączyć z LGPL-3.0. Na gałęzi `1.20.1/stable-0.5` dotyczy to wszystkiego od 21.02.2025. Kod z tego okresu nie może trafić do tego forka. Można najwyżej przeczytać opis problemu i napisać rozwiązanie od zera, bez kopiowania kodu (clean-room). Kod sprzed zmiany licencji (LGPL) można przenosić normalnie.
+
+Już sprawdzone: większość poprawek LGPL z Sodium 0.5.x Embeddium 1.19.2 ma we własnej wersji (przestawianie quadów wody, granice tablic kolorów biomów, eliminacja ukrytych ścian, frustum culling poza wysokością świata, obsługa efektów wymiaru dla chmur). Poprawka chmur w trybie Fabulous dotyczy tylko 1.20.5+.
+
+| Trudność | Propozycja | Źródło w Sodium | Licencja |
+|---|---|---|---|
+| Łatwa | Rozpoznawanie Prism Launchera po `minecraft.launcher.brand` w ostrzeżeniach o sterownikach | `704c31e8` | LGPL |
+| Łatwa | Dodać Intel Xe do listy dostawców przy wczesnych sprawdzeniach sterowników | `4390faed` | LGPL |
+| Średnia | Obsługa tekstur chmur o wymiarach innych niż potęga dwójki (paczki zasobów z niestandardowymi chmurami) | `05010af9` | LGPL |
+| Średnia | Pomijanie renderowania chmur, gdy tekstura jest całkiem pusta | `414849bf` | LGPL |
+| Średnia | Wykrywanie kart przez D3DKMT na Windows zamiast OSHI (szybciej i dokładniej) | `87f165a5`, `7d14b23b` | LGPL |
+| Średnia | Wyładowywanie chunków klienta bez opóźnienia | `496b3c85` | PolyForm, tylko clean-room |
+| Średnia | Poprawna kolejność bitmaski cullingu przy renderowaniu bytów | `8cd9dc9e` | PolyForm, tylko clean-room |
+| Średnia | Pomijanie optymalizacji cząsteczek dla niekompatybilnych modów | `0373cc60` | PolyForm, tylko clean-room |
+| Trudna | Occlusion culling sekcji oparty na kątach patrzenia (mniej renderowanych chunków) | `fd6bfc67` | PolyForm, tylko clean-room |
+| Trudna | Nieprzechowywanie światła otoczenia w cache światła ścian | `e23db9e2` | PolyForm, tylko clean-room |
+| Trudna | Sprzętowe kopiowanie przy blitach render targetów | `27d96446` | PolyForm, tylko clean-room |
+| Trudna | Nowy, mniejszy format wierzchołków z Sodium 0.6 | `efb11d8e` | PolyForm, tylko clean-room |
+
+---
+
+## Oryginalny opis Embeddium
+
 [![Modrinth Downloads](https://img.shields.io/modrinth/dt/sk9rgfiA?label=Modrinth&labelColor=%232D2D2D)](https://modrinth.com/mod/embeddium)
 [![Modrinth Version](https://img.shields.io/modrinth/v/sk9rgfiA?label=Latest%20version&labelColor=%232D2D2D)](https://modrinth.com/mod/embeddium/versions)
 [![](http://cf.way2muchnoise.eu/short_embeddium_downloads.svg)](https://www.curseforge.com/minecraft/mc-mods/embeddium)
