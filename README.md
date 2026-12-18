@@ -72,12 +72,12 @@ Pominięte, bo poprawiany kod nie istnieje w 1.19.2: pozycje w vertex buffer wri
 
 **Ograniczenie licencyjne.** Sodium od wersji 0.6 jest na licencji PolyForm Shield 1.0.0, której nie da się łączyć z LGPL-3.0. Na gałęzi `1.20.1/stable-0.5` dotyczy to wszystkiego od 21.02.2025. Kod z tego okresu nie może trafić do tego forka. Można najwyżej przeczytać opis problemu i napisać rozwiązanie od zera, bez kopiowania kodu (clean-room). Kod sprzed zmiany licencji (LGPL) można przenosić normalnie.
 
+Sprawdzone i niepotrzebne: rozpoznawanie Prism Launchera (`704c31e8`) poprawia komunikat sprawdzania wersji LWJGL, którego Embeddium 1.19.2 nie ma, a Intel Xe (`4390faed`) dotyczy rozpoznawania kart po nazwie sterownika (`ig12icd` itd.). Embeddium rozpoznaje dostawcę po nazwie i identyfikatorze PCI (`0x8086`), więc karty Intel Xe już są wykrywane.
+
 Już sprawdzone: większość poprawek LGPL z Sodium 0.5.x Embeddium 1.19.2 ma we własnej wersji (przestawianie quadów wody, granice tablic kolorów biomów, eliminacja ukrytych ścian, frustum culling poza wysokością świata, obsługa efektów wymiaru dla chmur). Poprawka chmur w trybie Fabulous dotyczy tylko 1.20.5+.
 
 | Trudność | Propozycja | Źródło w Sodium | Licencja |
 |---|---|---|---|
-| Łatwa | Rozpoznawanie Prism Launchera po `minecraft.launcher.brand` w ostrzeżeniach o sterownikach | `704c31e8` | LGPL |
-| Łatwa | Dodać Intel Xe do listy dostawców przy wczesnych sprawdzeniach sterowników | `4390faed` | LGPL |
 | Średnia | Obsługa tekstur chmur o wymiarach innych niż potęga dwójki (paczki zasobów z niestandardowymi chmurami) | `05010af9` | LGPL |
 | Średnia | Pomijanie renderowania chmur, gdy tekstura jest całkiem pusta | `414849bf` | LGPL |
 | Średnia | Wykrywanie kart przez D3DKMT na Windows zamiast OSHI (szybciej i dokładniej) | `87f165a5`, `7d14b23b` | LGPL |
