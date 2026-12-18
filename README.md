@@ -22,7 +22,13 @@ Cel: przenieść do 1.19.2 najnowsze poprawki z gałęzi Embeddium dla 1.21 oraz
 
 1. Pobierz jar z [Releases](https://github.com/Retried/embeddium/releases) albo z artefaktów najnowszego zielonego runu w zakładce [Actions](https://github.com/Retried/embeddium/actions) (artefakt `Embeddium` lub `Embeddium-PR`). Użyj pliku bez `-slim` i `-sources`.
 2. Wrzuć go do folderu `mods`. Jeśli w paczce jest Rubidium, usuń go, bo Embeddium go zastępuje.
-3. Oculus musi być w wersji nowszej niż 1.6.15.
+3. Usuń też **Oculus** i **Rubidium Extra** (patrz niżej).
+
+### Znane ograniczenia w Valhelsii 5
+
+Valhelsia 5 zawiera Rubidium, Rubidium Extra i Oculus (z paczkami shaderów). Embeddium 0.3 bazuje na Sodium 0.5, a Rubidium 0.6 na Sodium 0.4, więc mody pisane pod wnętrze Rubidium nie działają z Embeddium:
+- **Oculus** dla 1.19.2 kończy się na wersji 1.6.9a i odwołuje się do klas Rubidium, których w Embeddium nie ma (np. `gl.compile.ChunkBuildContext`). Embeddium celowo blokuje Oculusa starszego niż 1.6.15, a taki istnieje tylko dla 1.20.1. Na 1.19.2 Embeddium oznacza więc brak shaderów.
+- **Rubidium Extra** (ostatnia wersja 0.4.19 dla 1.19.2) też jest pisany pod Rubidium i najpewniej nie zadziała.
 
 ### Budowanie i testy
 
@@ -46,6 +52,8 @@ Inne:
 - `mods.toml` wymaga `minecraft [1.19.2]` i `forge [43.3.8,)`, więc zła wersja daje czytelny komunikat zamiast crasha.
 - Mixin kompatybilności z BrandonsCore wskazuje klasę po nazwie (`@Pseudo`), więc build nie potrzebuje już jara BrandonsCore dla 1.20.1 ani mavena covers1624.
 - CI: testy w grze i jar jako artefakt dla pull requestów.
+- Nowa opcja „Use Smooth Entity Lighting” (Jakość w ustawieniach wideo, domyślnie wyłączona), przeniesiona z gałęzi Embeddium 1.16.5. Oświetlenie bytów i obrazów zmienia się płynnie przy przechodzeniu między blokami.
+- Test zgodności w CI (`compat-test`): testy w grze z modami z Valhelsii 5 (Create + Flywheel, Immersive Engineering, Supplementaries + Moonlight, Quark + AutoRegLib) w wersjach 1.19.2 Forge z Modrinth. Lokalnie: `./gradlew runGameTestCiClient -Pembeddium.compat_test`.
 - Wydania: wypchnięcie taga (np. `0.3.32`) buduje jar release bez sufiksu beta, uruchamia testy w grze i tworzy GitHub Release z jarem. Workflow można też uruchomić ręcznie dla istniejącego taga. Stary krok `publishMods` (publikacja na CurseForge/Modrinth oryginału) został usunięty.
 
 Pominięte, bo poprawiany kod nie istnieje w 1.19.2: pozycje w vertex buffer writerze (API `BufferBuilder` z 1.21), flush chunk vertex consumerów i culling bytów na smyczy.
@@ -56,9 +64,8 @@ Pominięte, bo poprawiany kod nie istnieje w 1.19.2: pozycje w vertex buffer wri
 
 | Trudność | Propozycja |
 |---|---|
-| Średnia | Opcja „gładkie oświetlenie bytów” (smooth entity lighting) z gałęzi Embeddium 1.16.5. Na 1.19.2 jej brakuje. |
-| Średnia | Testy w CI z kluczowymi modami z Valhelsii 5.3.0 (np. Create, Oculus) w `extra-mods`. |
-| Średnia | Sprawdzić zgodność z wersją Oculusa z paczki i dopasować zakres wersji w `mods.toml`. |
+| Trudna | Port Oculusa 1.19.2 na wewnętrzne API Embeddium (Sodium 0.5), wzorowany na wsparciu Embeddium w Oculusie 1.6.15+ dla 1.20.1 (Oculus jest na LGPL-3.0). Bez tego Valhelsia z Embeddium nie ma shaderów. |
+| Trudna | Zamiennik Rubidium Extra dla Embeddium 1.19.2 (dynamiczne światło, FPS counter, zanikanie chunków itd.) albo warstwa zgodności. |
 | Trudna | Wybrane funkcje Embeddium 1.0 (1.21), np. nowe API opcji i uproszczony pipeline światła Forge. Wymagają dużego przepisania pod API Forge 1.19.2. |
 
 ### Z Sodium
