@@ -69,7 +69,6 @@ repositories {
             includeGroup("curse.maven")
         }
     }
-    maven("https://maven.covers1624.net/")
 }
 
 jarJar.enable()
@@ -159,7 +158,6 @@ dependencies {
     // Mods
     compatCompileOnly(fg.deobf("curse.maven:codechickenlib-242818:${"codechicken_fileid"()}"))
     compatCompileOnly(fg.deobf("curse.maven:immersiveengineering-231951:${"ie_fileid"()}"))
-    compatCompileOnly(fg.deobf("com.brandon3055.brandonscore:BrandonsCore:1.20.1-3.2.1.302:universal"))
 
     // Fabric API
     "fabricCompileOnly"(fAPIModule("fabric-api-base"))

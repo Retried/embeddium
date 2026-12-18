@@ -12,6 +12,20 @@ Embeddium is a fork of Rubidium, a fork of Sodium with patches for Forge
 credits="embeddedt, NanoLive, CaffeineMC"
 authors="embeddedt"
 
+[[dependencies.embeddium]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[1.19.2]"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.embeddium]]
+modId = "forge"
+mandatory = true
+versionRange = "[43.3.8,)"
+ordering = "NONE"
+side = "CLIENT"
+
 [[mods]]
 modId = "rubidium"
 version = "0.7.1"

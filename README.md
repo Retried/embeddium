@@ -20,7 +20,7 @@ Cel: przenieść do 1.19.2 najnowsze poprawki z gałęzi Embeddium dla 1.21 oraz
 
 ### Instalacja w Valhelsii 5
 
-1. Pobierz jar z artefaktów najnowszego zielonego runu w zakładce [Actions](https://github.com/Retried/embeddium/actions) (artefakt `Embeddium` lub `Embeddium-PR`). Użyj pliku bez `-slim` i `-sources`.
+1. Pobierz jar z [Releases](https://github.com/Retried/embeddium/releases) albo z artefaktów najnowszego zielonego runu w zakładce [Actions](https://github.com/Retried/embeddium/actions) (artefakt `Embeddium` lub `Embeddium-PR`). Użyj pliku bez `-slim` i `-sources`.
 2. Wrzuć go do folderu `mods`. Jeśli w paczce jest Rubidium, usuń go, bo Embeddium go zastępuje.
 3. Oculus musi być w wersji nowszej niż 1.6.15.
 
@@ -43,7 +43,10 @@ Przeniesione z Sodium (kod z okresu licencji LGPL):
 
 Inne:
 - Build pod Forge 43.3.8, wersja 0.3.32.
+- `mods.toml` wymaga `minecraft [1.19.2]` i `forge [43.3.8,)`, więc zła wersja daje czytelny komunikat zamiast crasha.
+- Mixin kompatybilności z BrandonsCore wskazuje klasę po nazwie (`@Pseudo`), więc build nie potrzebuje już jara BrandonsCore dla 1.20.1 ani mavena covers1624.
 - CI: testy w grze i jar jako artefakt dla pull requestów.
+- Wydania: wypchnięcie taga (np. `0.3.32`) buduje jar release bez sufiksu beta, uruchamia testy w grze i tworzy GitHub Release z jarem. Workflow można też uruchomić ręcznie dla istniejącego taga. Stary krok `publishMods` (publikacja na CurseForge/Modrinth oryginału) został usunięty.
 
 Pominięte, bo poprawiany kod nie istnieje w 1.19.2: pozycje w vertex buffer writerze (API `BufferBuilder` z 1.21), flush chunk vertex consumerów i culling bytów na smyczy.
 
@@ -53,9 +56,6 @@ Pominięte, bo poprawiany kod nie istnieje w 1.19.2: pozycje w vertex buffer wri
 
 | Trudność | Propozycja |
 |---|---|
-| Łatwa | Dodać w `mods.toml` wymagania `minecraft [1.19.2]` i `forge [43.3.8,)`, żeby zła wersja dawała czytelny komunikat zamiast crasha. |
-| Łatwa | Workflow wydania: tag buduje jar release (bez sufiksu beta) i dołącza go do GitHub Release. |
-| Łatwa | Usunąć lub podmienić na 1.19.2 zależność kompilacyjną BrandonsCore (obecnie wersja dla 1.20.1). |
 | Średnia | Opcja „gładkie oświetlenie bytów” (smooth entity lighting) z gałęzi Embeddium 1.16.5. Na 1.19.2 jej brakuje. |
 | Średnia | Testy w CI z kluczowymi modami z Valhelsii 5.3.0 (np. Create, Oculus) w `extra-mods`. |
 | Średnia | Sprawdzić zgodność z wersją Oculusa z paczki i dopasować zakres wersji w `mods.toml`. |

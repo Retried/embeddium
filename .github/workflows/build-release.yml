@@ -1,28 +1,48 @@
-# Used when a release is pushed to GitHub
+# Used when a version tag (e.g. 0.3.32) is pushed
+# Builds a clean release jar (no beta suffix) and attaches it to a GitHub Release for that tag
 # This does not make use of any caching as to ensure a clean build
 name: build-release
 
 on:
-  release:
-     types:
-       - published
+  push:
+    tags:
+      - '*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to build and release'
+        required: true
+
+permissions:
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout sources
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
       - name: Set up JDK
-        uses: actions/setup-java@v2
+        uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: 17
       - name: Build artifacts
-        run: ./gradlew build publishMods -Pbuild.release=true
-      - name: Upload assets to GitHub
-        uses: AButler/upload-release-assets@v2.0
+        run: ./gradlew build -Pbuild.release=true
+      - name: Run automated tests
+        uses: coactions/setup-xvfb@v1
         with:
-          # Filter built files to disregard -sources and -dev, and leave only the minecraft-compatible jars.
-          files: 'build/libs/*[0-9].jar;LICENSE'
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          run: ./gradlew runGameTestCiClient -Pbuild.release=true
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: Embeddium ${{ inputs.tag || github.ref_name }} (MC 1.19.2, Forge 43.3.8)
+          generate_release_notes: true
+          # Only the main jar: skip -slim and -sources
+          files: |
+            build/libs/*[0-9].jar
+            COPYING.LESSER
