@@ -41,6 +41,16 @@ jobs:
         uses: coactions/setup-xvfb@v1
         with:
           run: ./gradlew runGameTestCiClient
+      - name: Report errors
+        if: ${{ failure() }}
+        run: |
+          for f in run/crash-reports/*.txt; do
+            [ -f "$f" ] && echo "::error title=Crash report::$(head -n 60 "$f" | sed ':a;N;$!ba;s/\n/%0A/g')"
+          done
+          if [ -f run/logs/latest.log ]; then
+            echo "::error title=latest.log (last lines)::$(tail -n 50 run/logs/latest.log | cut -c1-300 | sed ':a;N;$!ba;s/\n/%0A/g')"
+          fi
+          true
       - name: Upload test artifacts
         uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
