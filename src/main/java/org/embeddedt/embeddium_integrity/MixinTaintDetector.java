@@ -55,7 +55,8 @@ public class MixinTaintDetector implements IExtension {
      */
     private static final Collection<String> MOD_ID_WHITELIST = Set.of(
             "embeddium", // obviously
-            "flywheel" // mixin removed in next release, and only targets a class we are currently forced to protect anyway
+            "flywheel", // mixin removed in next release, and only targets a class we are currently forced to protect anyway
+            "nvidium" // Retried/nvidium Forge 1.19.2 port, made for these internals (ShaderModBridge has hooks for it)
     );
 
     /**
