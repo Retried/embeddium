@@ -78,11 +78,14 @@ public class TestRegistry {
     public static final boolean IS_AUTOMATED_TEST_RUN = Boolean.getBoolean("embeddium.runAutomatedTests");
 
     private static final String PROTOCOL_VERSION = "1";
+    // Only test runs touch this class's channel, but the class itself is also loaded in normal play (e.g. by
+    // TestFlawlessFramesService before it stopped referencing it). A missing channel on the other side must
+    // therefore never be fatal, or players get "mismatched mod list" on every server without Embeddium.
     public static final SimpleChannel NETWORK_CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(EmbeddiumConstants.MODID, "gametests"),
             () -> PROTOCOL_VERSION,
-            PROTOCOL_VERSION::equals,
-            PROTOCOL_VERSION::equals
+            NetworkRegistry.acceptMissingOr(PROTOCOL_VERSION),
+            NetworkRegistry.acceptMissingOr(PROTOCOL_VERSION)
     );
 
     /**
