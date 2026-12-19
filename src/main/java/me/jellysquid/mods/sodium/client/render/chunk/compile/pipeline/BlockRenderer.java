@@ -34,6 +34,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.SingleThreadedRandomSource;
 import net.minecraft.world.phys.Vec3;
 import org.embeddedt.embeddium.api.BlockRendererRegistry;
+import org.embeddedt.embeddium.compat.snowrealmagic.SnowRealMagicCompat;
 import org.embeddedt.embeddium.api.model.EmbeddiumBakedModelExtension;
 import org.embeddedt.embeddium.impl.render.chunk.sprite.SpriteTransparencyLevel;
 import org.embeddedt.embeddium.impl.render.chunk.sprite.SpriteTransparencyLevelHolder;
@@ -137,6 +138,12 @@ public class BlockRenderer {
         LightPipeline lighter = this.lighters.getLighter(mode);
         Vec3 renderOffset = ctx.state().getOffset(ctx.localSlice(), ctx.pos());
 
+        // Snow! Real Magic's snowy blocks are drawn by its own hook (its Rubidium mixin target no longer exists)
+        if (SnowRealMagicCompat.shouldRedirect(ctx.state())) {
+            this.renderSnowRealMagic(ctx, buffers);
+            return;
+        }
+
         // Process custom renderers
         customRenderers.clear();
         BlockRendererRegistry.instance().fillCustomRenderers(customRenderers, ctx);
@@ -179,6 +186,66 @@ public class BlockRenderer {
             this.quadRenderingFlags = nullCullfaceFlags;
             this.renderQuadList(ctx, material, lighter, colorizer, renderOffset, buffers, meshBuilder, all, null);
         }
+    }
+
+    private void renderSnowRealMagic(BlockRenderContext ctx, ChunkBuildBuffers buffers) {
+        final BlockState ownState = ctx.state();
+        final BakedModel ownModel = ctx.model();
+        final RenderType ownLayer = ctx.renderLayer();
+
+        this.random.setSeed(ctx.seed());
+
+        SnowRealMagicCompat.render(ctx.localSlice(), ctx.pos(), ownState, ctx.modelData(), ownLayer, this.random,
+                (state, layer, cull, model, yOffset) -> {
+                    try {
+                        return this.renderExtraModel(ctx, buffers, state, model, layer, cull, yOffset);
+                    } finally {
+                        ctx.swap(ownState, ownModel, ownLayer);
+                    }
+                });
+    }
+
+    /**
+     * Draws {@code model} for {@code state} at the context's position, moved up by {@code yOffset}.
+     */
+    private boolean renderExtraModel(BlockRenderContext ctx, ChunkBuildBuffers buffers, BlockState state, BakedModel model,
+                                     RenderType layer, boolean cull, double yOffset) {
+        var random = this.random;
+        random.setSeed(ctx.seed());
+
+        if (model == null || !model.getRenderTypes(state, random, ctx.modelData()).contains(layer)) {
+            return false;
+        }
+
+        ctx.swap(state, model, layer);
+
+        var material = DefaultMaterials.forRenderLayer(layer);
+        var meshBuilder = buffers.get(material);
+        ColorProvider<BlockState> colorizer = this.colorProviderRegistry.getColorProvider(state.getBlock());
+        LightPipeline lighter = this.lighters.getLighter(this.getLightingMode(state, model, ctx.localSlice(), ctx.pos(), layer));
+        Vec3 renderOffset = state.getOffset(ctx.localSlice(), ctx.pos()).add(0.0D, yOffset, 0.0D);
+
+        boolean rendered = false;
+
+        for (Direction face : DirectionUtil.ALL_DIRECTIONS) {
+            List<BakedQuad> quads = this.getGeometry(ctx, face);
+
+            if (!quads.isEmpty() && (!cull || this.isFaceVisible(ctx, face))) {
+                this.quadRenderingFlags = QUAD_FLAGS_NONE;
+                this.renderQuadList(ctx, material, lighter, colorizer, renderOffset, buffers, meshBuilder, quads, face);
+                rendered = true;
+            }
+        }
+
+        List<BakedQuad> all = this.getGeometry(ctx, null);
+
+        if (!all.isEmpty()) {
+            this.quadRenderingFlags = QUAD_FLAGS_NONE;
+            this.renderQuadList(ctx, material, lighter, colorizer, renderOffset, buffers, meshBuilder, all, null);
+            rendered = true;
+        }
+
+        return rendered;
     }
 
     private List<BakedQuad> getGeometry(BlockRenderContext ctx, Direction face) {

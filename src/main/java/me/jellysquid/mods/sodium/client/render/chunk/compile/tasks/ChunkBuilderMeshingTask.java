@@ -152,7 +152,8 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                             if (entity != null) {
                                 BlockEntityRenderer<BlockEntity> renderer = Minecraft.getInstance().getBlockEntityRenderDispatcher().getRenderer(entity);
 
-                                if (renderer != null) {
+                                // Block entities Flywheel instances are drawn by Flywheel, not by their renderer
+                                if (renderer != null && !org.embeddedt.embeddium.compat.flywheel.FlywheelCompat.addAndFilterBlockEntity(entity)) {
                                     renderData.addBlockEntity(entity, !renderer.shouldRenderOffScreen(entity));
                                 }
                             }

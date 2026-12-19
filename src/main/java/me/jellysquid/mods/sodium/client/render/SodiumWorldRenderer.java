@@ -173,7 +173,8 @@ public class SodiumWorldRenderer {
 
         this.processChunkEvents();
 
-        this.useEntityCulling = SodiumClientMod.options().performance.useEntityCulling;
+        // The separate EntityCulling mod does its own (ray traced) culling; culling twice only hides more by mistake
+        this.useEntityCulling = SodiumClientMod.options().performance.useEntityCulling && !SodiumClientMod.isEntityCullingModLoaded();
 
         if (this.client.options.getEffectiveRenderDistance() != this.renderDistance) {
             this.reload();

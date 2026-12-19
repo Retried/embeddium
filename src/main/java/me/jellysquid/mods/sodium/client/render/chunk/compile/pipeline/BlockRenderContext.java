@@ -56,6 +56,16 @@ public class BlockRenderContext {
     }
 
     /**
+     * Embeddium: replaces the block state, model and layer while keeping position, origin, seed and model data.
+     * Used to draw extra models for a block (see SnowRealMagicCompat); callers restore the previous values.
+     */
+    void swap(BlockState state, BakedModel model, RenderType renderLayer) {
+        this.state = state;
+        this.model = model;
+        this.renderLayer = renderLayer;
+    }
+
+    /**
      * @return The position (in world space) of the block being rendered
      */
     public BlockPos pos() {
