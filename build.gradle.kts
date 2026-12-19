@@ -173,8 +173,12 @@ dependencies {
     // for another Minecraft version or loader (Flywheel 0.6.8.a resolved to 1.18.2).
     if (rootProject.hasProperty("embeddium.compat_test")) {
         listOf(
-            "maven.modrinth:create:Vfzp1Xaz", // 1.19.2-0.5.1.f
+            // Create bundles Flywheel and Registrate with jar-in-jar, but those nested jars use SRG names and
+            // are not remapped for the dev environment, so both are added here explicitly. Newer Create builds
+            // (0.5.1.c+) need Flywheel 0.6.9+, which was only ever published inside the Create jar.
+            "maven.modrinth:create:4awoSQJV", // 1.19.2-0.5.1.a
             "maven.modrinth:flywheel:wvGHsmul", // 0.6.8.a for 1.19.2
+            "com.tterrag.registrate:Registrate:MC1.19-1.1.5",
             "maven.modrinth:immersiveengineering:VzTXQKEm", // 1.19.2-9.2.4-170
             "maven.modrinth:supplementaries:UQu29fD5", // 1.19.2-2.4.20 (Forge)
             "maven.modrinth:moonlight:4R7I44b3", // 1.19.2-2.3.7 (Forge)
