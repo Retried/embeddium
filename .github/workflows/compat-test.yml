@@ -36,10 +36,11 @@ jobs:
       - name: Report errors
         if: ${{ failure() }}
         run: |
+          set +e
           # The crash report only says "Mod Loading has failed"; the reason (missing dependency, wrong version,
           # failed mixin) is in latest.log, so surface it first
           if [ -f run/logs/latest.log ]; then
-            causes=$(grep -E -A8 'Missing or unsupported mandatory dependencies' run/logs/latest.log; grep -E 'ModLoadingException|requires .* or above|Mixin apply .* failed|InvalidMixinException|Caused by' run/logs/latest.log)
+            causes=$(grep -E -A8 'Missing or unsupported mandatory dependencies' run/logs/latest.log; grep -E 'ModLoadingException|requires .* or above|Mixin apply .* failed|InvalidMixinException|Caused by' run/logs/latest.log || true)
             causes=$(printf '%s\n' "$causes" | sed 's/\xC2\xA7.//g' | awk '!seen[$0]++' | head -n 30 | cut -c1-300 | sed ':a;N;$!ba;s/\n/%0A/g')
             [ -n "$causes" ] && echo "::error title=Mod loading errors::$causes"
           fi
