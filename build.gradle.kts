@@ -69,7 +69,6 @@ repositories {
             includeGroup("curse.maven")
         }
     }
-    maven("https://maven.covers1624.net/")
 }
 
 jarJar.enable()
@@ -159,7 +158,6 @@ dependencies {
     // Mods
     compatCompileOnly(fg.deobf("curse.maven:codechickenlib-242818:${"codechicken_fileid"()}"))
     compatCompileOnly(fg.deobf("curse.maven:immersiveengineering-231951:${"ie_fileid"()}"))
-    compatCompileOnly(fg.deobf("com.brandon3055.brandonscore:BrandonsCore:1.20.1-3.2.1.302:universal"))
 
     // Fabric API
     "fabricCompileOnly"(fAPIModule("fabric-api-base"))
@@ -169,6 +167,25 @@ dependencies {
     compileOnly("net.fabricmc:fabric-loader:${"fabric_loader_version"()}")
 
     "runtimeOnlyNonPublishable"(fg.deobf("curse.maven:modernfix-790626:5288170"))
+
+    // Compatibility test with key mods from Valhelsia 5 (enable with -Pembeddium.compat_test)
+    // Pinned by Modrinth version id: a version number alone can resolve to a build
+    // for another Minecraft version or loader (Flywheel 0.6.8.a resolved to 1.18.2).
+    if (rootProject.hasProperty("embeddium.compat_test")) {
+        listOf(
+            // Create bundles Flywheel (and Registrate) with jar-in-jar, but the nested jars use SRG names and are
+            // not remapped for the dev environment, so Flywheel is added explicitly (the mod with the same id wins).
+            // Registrate is a plain library: adding it again clashes with the nested copy, so it is left out.
+            // Newer Create builds (0.5.1.c+) need Flywheel 0.6.9+, which only exists inside the Create jar.
+            "maven.modrinth:create:4awoSQJV", // 1.19.2-0.5.1.a
+            "maven.modrinth:flywheel:wvGHsmul", // 0.6.8.a for 1.19.2
+            "maven.modrinth:immersiveengineering:VzTXQKEm", // 1.19.2-9.2.4-170
+            "maven.modrinth:supplementaries:UQu29fD5", // 1.19.2-2.4.20 (Forge)
+            "maven.modrinth:moonlight:4R7I44b3", // 1.19.2-2.3.7 (Forge)
+            "maven.modrinth:quark:8po5DGR8", // 1.19.2-3.4-418
+            "maven.modrinth:autoreglib:pwEa2yJ2", // 1.8.2-55
+        ).forEach { "runtimeOnlyNonPublishable"(fg.deobf(it)) }
+    }
 
     annotationProcessor("net.fabricmc:sponge-mixin:0.12.5+mixin.0.8.5")
 

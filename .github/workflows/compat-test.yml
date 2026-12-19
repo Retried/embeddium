@@ -1,0 +1,67 @@
+# Runs the game tests with key mods from Valhelsia 5 (Create, Immersive Engineering, Supplementaries, Quark)
+# to catch mixin conflicts and crashes that only show up next to those mods
+name: compat-test
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  compat-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: 17
+      - name: Initialize caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-compat-test-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties', 'build.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-compat-test-
+      - name: Run game tests with Valhelsia mods
+        uses: coactions/setup-xvfb@v1
+        with:
+          run: .github/scripts/run-compat-test.sh
+      - name: Report errors
+        if: ${{ failure() }}
+        run: |
+          set +e
+          # The crash report only says "Mod Loading has failed"; the reason (missing dependency, wrong version,
+          # failed mixin) is in latest.log, so surface it first
+          if [ -f run/logs/latest.log ]; then
+            causes=$(grep -E -A8 'Missing or unsupported mandatory dependencies' run/logs/latest.log; grep -E 'ModLoadingException|requires .* or above|Mixin apply .* failed|InvalidMixinException|Caused by' run/logs/latest.log || true)
+            causes=$(printf '%s\n' "$causes" | sed 's/\xC2\xA7.//g' | awk '!seen[$0]++' | head -n 30 | cut -c1-300 | sed ':a;N;$!ba;s/\n/%0A/g')
+            [ -n "$causes" ] && echo "::error title=Mod loading errors::$causes"
+          fi
+          for f in run/crash-reports/*.txt; do
+            [ -f "$f" ] && echo "::error title=Crash report::$(head -n 60 "$f" | sed ':a;N;$!ba;s/\n/%0A/g')"
+          done
+          if [ -f gradle-output.log ]; then
+            echo "::error title=Gradle output (errors)::$(grep -E 'FAILURE|What went wrong|Could not|error|Exception|> ' gradle-output.log | grep -v 'Downloading' | head -n 40 | cut -c1-300 | sed ':a;N;$!ba;s/\n/%0A/g')"
+            echo "::error title=Gradle output (last lines)::$(grep -v 'Downloading' gradle-output.log | tail -n 40 | cut -c1-300 | sed ':a;N;$!ba;s/\n/%0A/g')"
+          fi
+          if [ -f run/logs/latest.log ]; then
+            echo "::error title=latest.log (last lines)::$(tail -n 50 run/logs/latest.log | cut -c1-300 | sed ':a;N;$!ba;s/\n/%0A/g')"
+            echo "::warning title=latest.log errors::$(grep -E 'ERROR|Exception|Caused by|Mixin' run/logs/latest.log | head -n 60 | sed ':a;N;$!ba;s/\n/%0A/g')"
+          fi
+          true
+      - name: Upload test artifacts
+        uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: Embeddium-CompatTestData
+          path: |
+            run/logs
+            run/crash-reports
+          if-no-files-found: ignore
