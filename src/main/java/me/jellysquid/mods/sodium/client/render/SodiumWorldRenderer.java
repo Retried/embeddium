@@ -140,6 +140,13 @@ public class SodiumWorldRenderer {
     /**
      * @return The number of chunk renders which are visible in the current camera's frustum
      */
+    /**
+     * Embeddium: see {@link RenderSectionManager#getAsyncOcclusionCullingState()}.
+     */
+    public int getAsyncOcclusionCullingState() {
+        return this.renderSectionManager == null ? 0 : this.renderSectionManager.getAsyncOcclusionCullingState();
+    }
+
     public int getVisibleChunkCount() {
         return this.renderSectionManager.getVisibleChunkCount();
     }

@@ -27,18 +27,23 @@ public class FrustumMixin implements ViewportProvider {
 
     private FrustumIntersection intersectionMatrix;
 
+    // Embeddium: the matrix behind intersectionMatrix, so the async occlusion culler can widen the frustum
+    private org.joml.Matrix4f embeddium$cullingMatrix;
+
     @Inject(method = "<init>(Lcom/mojang/math/Matrix4f;Lcom/mojang/math/Matrix4f;)V", at = @At("RETURN"))
     private void initFrustum(Matrix4f pProjection, Matrix4f pFrustum, CallbackInfo ci) {
-        this.intersectionMatrix = new FrustumIntersection(JomlHelper.copy(pFrustum).mul(JomlHelper.copy(pProjection)), false);
+        this.embeddium$cullingMatrix = JomlHelper.copy(pFrustum).mul(JomlHelper.copy(pProjection));
+        this.intersectionMatrix = new FrustumIntersection(this.embeddium$cullingMatrix, false);
     }
 
     @Inject(method = "<init>(Lnet/minecraft/client/renderer/culling/Frustum;)V", at = @At("RETURN"))
     private void copyFrustum(Frustum pOther, CallbackInfo ci) {
         this.intersectionMatrix = ((FrustumMixin)(Object)pOther).intersectionMatrix;
+        this.embeddium$cullingMatrix = ((FrustumMixin)(Object)pOther).embeddium$cullingMatrix;
     }
 
     @Override
     public Viewport sodium$createViewport() {
-        return new Viewport(new SimpleFrustum(this.intersectionMatrix), new Vector3d(this.camX, this.camY, this.camZ));
+        return new Viewport(new SimpleFrustum(this.intersectionMatrix, this.embeddium$cullingMatrix), new Vector3d(this.camX, this.camY, this.camZ));
     }
 }

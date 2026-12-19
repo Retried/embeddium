@@ -1,6 +1,7 @@
 package me.jellysquid.mods.sodium.client.render.viewport;
 
 import me.jellysquid.mods.sodium.client.render.viewport.frustum.Frustum;
+import me.jellysquid.mods.sodium.client.render.viewport.frustum.SimpleFrustum;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.phys.AABB;
@@ -14,8 +15,11 @@ public final class Viewport {
     private final SectionPos chunkCoords;
     private final BlockPos blockCoords;
 
+    private final Vector3d position;
+
     public Viewport(Frustum frustum, Vector3d position) {
         this.frustum = frustum;
+        this.position = position;
         this.transform = new CameraTransform(position.x, position.y, position.z);
 
         this.chunkCoords = SectionPos.of(
@@ -60,6 +64,23 @@ public final class Viewport {
                 floatOriginY + floatSizeY,
                 floatOriginZ + floatSizeZ
         );
+    }
+
+    /**
+     * Embeddium: returns a copy of this viewport with a wider field of view (the tangent of each half angle is
+     * multiplied by {@code factor}), or this viewport itself if its frustum cannot be widened. Used by the
+     * asynchronous occlusion culler, whose result is drawn a frame later, when the camera may have turned a little.
+     */
+    public Viewport widened(float factor) {
+        if (this.frustum instanceof SimpleFrustum simple) {
+            var wider = simple.widened(factor);
+
+            if (wider != null) {
+                return new Viewport(wider, this.position);
+            }
+        }
+
+        return this;
     }
 
     public CameraTransform getTransform() {

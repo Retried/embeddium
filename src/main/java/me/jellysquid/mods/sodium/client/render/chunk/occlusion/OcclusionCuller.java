@@ -13,7 +13,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import org.embeddedt.embeddium.api.render.chunk.RenderSectionDistanceFilter;
 import org.embeddedt.embeddium.api.render.chunk.RenderSectionDistanceFilterEvent;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.Objects;
 
@@ -27,10 +26,11 @@ public class OcclusionCuller {
 
     /**
      * Embeddium: camera used for line-of-sight pruning of the graph search (see {@link RayWindow}), or null if
-     * it is disabled for the current search.
+     * it is disabled for the current search. Kept per instance (not static), so that the asynchronous culler's
+     * thread and the render thread never share this state.
      */
-    private static CameraTransform rayCamera;
-    private static final float[] RAY_SCRATCH = new float[6];
+    private CameraTransform rayCamera;
+    private final float[] raySectionScratch = new float[6];
 
     public OcclusionCuller(Long2ReferenceMap<RenderSection> sections, Level world) {
         this.sections = sections;
@@ -47,11 +47,11 @@ public class OcclusionCuller {
         queues.reset();
 
         this.isCameraInUnloadedSection = false;
-        rayCamera = useOcclusionCulling && SodiumClientMod.options().performance.useRayOcclusionCulling ? viewport.getTransform() : null;
+        this.rayCamera = useOcclusionCulling && SodiumClientMod.options().performance.useRayOcclusionCulling ? viewport.getTransform() : null;
         this.init(visitor, queues.write(), viewport, searchDistance, useOcclusionCulling, frame);
         if(this.isCameraInUnloadedSection) {
             useOcclusionCulling = false;
-            rayCamera = null;
+            this.rayCamera = null;
         }
 
         while (queues.flip()) {
@@ -59,7 +59,7 @@ public class OcclusionCuller {
         }
     }
 
-    private static void processQueue(Visitor visitor,
+    private void processQueue(Visitor visitor,
                                      Viewport viewport,
                                      float searchDistance,
                                      boolean useOcclusionCulling,
@@ -103,9 +103,9 @@ public class OcclusionCuller {
         return isWithinRenderDistance(viewport.getTransform(), section, maxDistance) && isWithinFrustum(viewport, section);
     }
 
-    private static void visitNeighbors(final WriteQueue<RenderSection> queue, RenderSection section, int outgoing, int frame) {
-        if (rayCamera != null) {
-            visitNeighborsWithRays(queue, section, outgoing, frame, rayCamera);
+    private void visitNeighbors(final WriteQueue<RenderSection> queue, RenderSection section, int outgoing, int frame) {
+        if (this.rayCamera != null) {
+            this.visitNeighborsWithRays(queue, section, outgoing, frame, this.rayCamera);
             return;
         }
 
@@ -147,7 +147,7 @@ public class OcclusionCuller {
         }
     }
 
-    private static void visitNeighborsWithRays(final WriteQueue<RenderSection> queue, RenderSection section, int outgoing, int frame, CameraTransform camera) {
+    private void visitNeighborsWithRays(final WriteQueue<RenderSection> queue, RenderSection section, int outgoing, int frame, CameraTransform camera) {
         outgoing &= section.getAdjacentMask();
 
         if (outgoing == GraphDirectionSet.NONE) {
@@ -163,22 +163,28 @@ public class OcclusionCuller {
 
             RenderSection adjacent = section.getAdjacent(direction);
 
-            if (adjacent == null || !RayWindow.step(section, adjacent, direction, camera, RAY_SCRATCH)) {
+            if (adjacent == null || !RayWindow.step(section, adjacent, direction, camera, this.raySectionScratch)) {
                 // No straight line of sight from the camera can go through this face
                 continue;
             }
 
             if (adjacent.getLastVisibleFrame() != frame) {
-                RayWindow.set(adjacent, RAY_SCRATCH);
+                RayWindow.set(adjacent, this.raySectionScratch);
             } else {
-                RayWindow.merge(adjacent, RAY_SCRATCH);
+                RayWindow.merge(adjacent, this.raySectionScratch);
             }
 
             visitNode(queue, adjacent, GraphDirectionSet.of(GraphDirection.opposite(direction)), frame);
         }
     }
 
-    private static void visitNode(final WriteQueue<RenderSection> queue, @NotNull RenderSection render, int incoming, int frame) {
+    private static void visitNode(final WriteQueue<RenderSection> queue, RenderSection render, int incoming, int frame) {
+        if (render == null) {
+            // Embeddium: only possible when the asynchronous culler races with a section being unloaded on the render
+            // thread (the adjacency mask and the neighbour pointer are two separate writes). Skip the gone neighbour.
+            return;
+        }
+
         if (render.getLastVisibleFrame() != frame) {
             // This is the first time we are visiting this section during the given frame, so we must
             // reset the state.

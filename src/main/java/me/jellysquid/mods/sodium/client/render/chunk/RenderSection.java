@@ -286,6 +286,21 @@ public class RenderSection {
      */
     public final float[] rayWindow = new float[6];
 
+    /**
+     * Embeddium: the render frame in which the render thread last took this section from a result of the asynchronous
+     * occlusion culler. Used instead of {@link #getLastVisibleFrame()} (which belongs to the cull thread then) to
+     * answer whether a section is visible.
+     */
+    private int lastReplayedFrame = -1;
+
+    public void setLastReplayedFrame(int frame) {
+        this.lastReplayedFrame = frame;
+    }
+
+    public int getLastReplayedFrame() {
+        return this.lastReplayedFrame;
+    }
+
     public void setLastVisibleFrame(int frame) {
         this.lastVisibleFrame = frame;
     }
