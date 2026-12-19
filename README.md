@@ -63,13 +63,15 @@ Inne:
 - Wydania: wypchnięcie taga (np. `0.3.32`) buduje jar release bez sufiksu beta, uruchamia testy w grze i tworzy GitHub Release z jarem. Workflow można też uruchomić ręcznie dla istniejącego taga. Stary krok `publishMods` (publikacja na CurseForge/Modrinth oryginału) został usunięty.
 - Tryb edycji suwaków z TexTrue's Embeddium Options (MIT, `licenses/rso.txt`): Enter na zaznaczonym suwaku włącza tryb edycji (suwak dostaje obwódkę), w którym wartość zmieniają też strzałki góra/dół. Shift + kółko myszy nad suwakiem zmienia wartość o jeden krok, samo kółko dalej przewija stronę. Strzałki lewo/prawo działają jak wcześniej.
 - `compat-test` buduje też SodiumExtras i SodiumDynamicLights (gałąź `main`, przy ręcznym uruchomieniu można podać inne) dla 1.19.2 na jarze tego Embeddium (`.github/scripts/build-extra-mod.sh`) i uruchamia testy w grze razem z nimi i z modami Valhelsii.
+- Więcej statystyk w F3 (pomysł z Nvidium): liczba widocznych sekcji (w tym z geometrią) i regionów oraz czas przejścia BFS widoczności (ostatni i średni), obok istniejącej linii z pamięcią GPU na geometrię terenu. Ułatwia szukanie przyczyn spadków FPS w dużych paczkach.
+- Nowa opcja „Chunk Fade-In” (Jakość w ustawieniach wideo, domyślnie wyłączona), odpowiednik „Chunk Fade In Quality” z Rubidium Extra (Valhelsia miała tam FANCY). Nowo wczytane chunki wyłaniają się z koloru mgły zamiast pojawiać się nagle: Fast to krótkie liniowe przejście (0,3 s), Fancy dłuższe i wygładzone (0,75 s). Działa tylko przy pierwszym zbudowaniu sekcji, więc stawianie bloków niczego nie miga. Gdy opcja jest wyłączona, shader terenu jest taki sam jak wcześniej.
 
 Pominięte, bo poprawiany kod nie istnieje w 1.19.2: pozycje w vertex buffer writerze (API `BufferBuilder` z 1.21), flush chunk vertex consumerów i culling bytów na smyczy.
 
 ### Zamiennik Rubidium Extra
 
 Funkcje Rubidium Extra są w dwóch osobnych modach (MIT), bo Embeddium ma zostać czystym modem wydajnościowym. Oba mają cel `1.19.2-forge` (Forge 43.3.8) i strony w ustawieniach wideo przez wbudowane API Embeddium (`OptionGUIConstructionEvent`), bez Sodium Options API:
-- [SodiumExtras](https://github.com/Retried/SodiumExtras): licznik FPS, pełny ekran bez ramki, wyłączanie mgły i cienia czcionki, wysokość chmur, culling bytów i block entities po odległości, True Darkness. Przy pierwszym starcie, gdy nie ma jeszcze `sodiumextras-client.toml`, przejmuje ustawienia z `config/rubidium_extras.toml`, więc Valhelsia wygląda tak samo jak z Rubidium Extra.
+- [SodiumExtras](https://github.com/Retried/SodiumExtras): licznik FPS, pełny ekran bez ramki, wyłączanie mgły i cienia czcionki, wysokość chmur, culling bytów i block entities po odległości, True Darkness, zoom (klawisz C: przytrzymanie, przełączanie lub stały, kółko myszy zmienia przybliżenie, płynne przejście, niższa czułość myszy, opcjonalna kamera kinowa). Zanikanie chunków jest w samym Embeddium (opcja „Chunk Fade-In”), bo wymaga zmiany shadera terenu. Przy pierwszym starcie, gdy nie ma jeszcze `sodiumextras-client.toml`, przejmuje ustawienia z `config/rubidium_extras.toml`, więc Valhelsia wygląda tak samo jak z Rubidium Extra.
 - [SodiumDynamicLights](https://github.com/Retried/SodiumDynamicLights): dynamiczne światło od przedmiotów w ręce, płonących bytów, TNT itd.
 
 Budowanie: najprościej z katalogu tego repo przez `.github/scripts/build-extra-mod.sh <katalog moda> <nazwa>` (tak jak robi to CI). Skrypt buduje jar tego Embeddium i wkłada go do `../sodium-options-api/dist` obok moda, bo publiczne Embeddium 0.3.18.1 dla 1.19.2 nie ma API opcji. Potem w kopii moda zostawia tylko cel 1.19.2 (pozostałe cele wymagają lokalnie budowanego Sodium Options API) i kopiuje gotowy jar do `extra-mods-1.19.2/`. Skrypt zmienia `settings.gradle.kts` w tej kopii, więc użyj osobnego klona.
@@ -80,7 +82,6 @@ Budowanie: najprościej z katalogu tego repo przez `.github/scripts/build-extra-
 
 | Trudność | Propozycja |
 |---|---|
-| Średnia | Brakujące funkcje Rubidium Extra w SodiumExtras: zoom i zanikanie chunków (reszta jest już w SodiumExtras i SodiumDynamicLights). |
 | Zrobione | Uproszczony pipeline światła Forge z Embeddium 1.0 (patrz zmiany wyżej). |
 | Celowo pominięte | Nowe API opcji z Embeddium 1.0. To głównie przeniesienie tych samych klas opcji z `me.jellysquid.mods.sodium.client.gui.options` do `org.embeddedt.embeddium.api.options`. Na 1.19.2 zepsułoby to wszystkie dodatki zbudowane pod obecne API (w tym SodiumExtras i SodiumDynamicLights), a nie daje nowych możliwości: zdarzenia `OptionGUIConstructionEvent`, `OptionPageConstructionEvent` i `OptionGroupConstructionEvent` już tu są. |
 
@@ -113,7 +114,6 @@ Sam silnik Nvidium (mesh shadery, `GL_NV_mesh_shader`) działa tylko na kartach 
 
 | Trudność | Propozycja | Źródło w Nvidium | Uwagi |
 |---|---|---|---|
-| Łatwa | Więcej statystyk w F3: czas przejścia BFS widoczności, liczba widocznych sekcji, zajęta pamięć GPU na geometrię terenu. Ułatwia diagnozowanie spadków FPS w dużych paczkach. | `config/StatisticsLoggingLevel`, `NvidiumWorldRenderer` | Embeddium ma już własne linie F3 (`RenderSectionManager.getDebugStrings`), wystarczy je rozszerzyć. |
 | Trudna | Asynchroniczny occlusion culling: przejście BFS po sekcjach na osobnym wątku zamiast na wątku renderu. Daje więcej FPS przy dużym dystansie renderowania. | `managers/AsyncOcclusionTracker` (≈240 linii, na klasach Sodium 0.5: `OcclusionCuller`, `RenderSection`) | Widoczność jest wtedy o klatkę opóźniona, co może dawać krótkie „dziury” przy szybkim obrocie kamery. Wymaga starannej synchronizacji z kolejką przebudowy chunków. |
 | Trudna | Nvidium jako opcjonalny backend dla kart NVIDIA w Valhelsii: osobny mod, port gałęzi `sodium_0.5` z Fabric na Forge 1.19.2 i Embeddium. Embeddium ma już haki na Nvidium (`ShaderModBridge.isNvidiumEnabled`, wyłączanie sortowania przezroczystości). | cała gałąź `sodium_0.5` | Tylko karty NVIDIA Turing+. Nie działa z shaderami, ale shadery są i tak odłożone. |
 | Trudna | Bufory geometrii terenu na rzadkich buforach (`GL_ARB_sparse_buffer`) zamiast jednego dużego bufora z areną: mniejsza fragmentacja i rzadsze realokacje przy dużym dystansie. | `gl/buffers/PersistentSparseAddressableBuffer`, `util/SegmentedManager` | Rozszerzenie nie jest dostępne wszędzie (np. starsze Intele), więc trzeba zostawić obecną ścieżkę jako zapasową. |
