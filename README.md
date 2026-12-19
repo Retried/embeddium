@@ -69,6 +69,7 @@ Kolumna „Źródło” mówi, skąd pochodzi zmiana. „Clean-room” oznacza k
 | Crash ustawień video przez logo moda (0.3.35) | Mody z `logoFile` w podfolderze (np. `assets/<mod>/icon.png`, tak mają Sodium Extras i Sodium Dynamic Lights) wywoływały crash przy otwieraniu zakładek. Teraz taka zakładka dostaje zastępcze logo. | własna |
 | Entity culling przy modzie EntityCulling (0.3.35) | Gdy zainstalowany jest osobny mod EntityCulling, własny entity culling Embeddium jest zawsze wyłączony (opcja wyszarzona), żeby oba mody nie ukrywały tych samych obiektów. | własna |
 | Bloki Create z Flywheel (0.3.35) | Flywheel 0.6 dowiaduje się o blokach rysowanych instancjonowaniem (np. zakręty torów, wały, koła zębate Create) tylko z przebudowy chunka, przez mixin do klasy Rubidium, której Embeddium już nie ma. Takie bloki były niewidoczne. Embeddium przekazuje je teraz Flywheelowi sam (API 0.6.9+ i 0.6.8). | własna |
+| Bloki ze śniegiem z Snow! Real Magic (0.3.35) | Snow! Real Magic rysuje zaśnieżone bloki (np. półpłytki, schody, płoty pod śniegiem) przez mixin do klasy Rubidium, której Embeddium już nie ma. Takie bloki nie rysowały się wcale, a mimo to zasłaniały sąsiednie ściany, więc przez nie było widać jaskinie („x-ray”). Embeddium wywołuje teraz renderowanie Snow! Real Magic sam. | własna |
 | Czytelny błąd przy złej wersji | `mods.toml` wymaga `minecraft [1.19.2]` i `forge [43.3.8,)`, więc zła wersja daje komunikat zamiast crasha. | własna |
 
 ### Opcje i interfejs
