@@ -61,7 +61,10 @@ public class TabHeaderWidget extends FlatButtonWidget {
                     texture = new ResourceLocation(SodiumClientMod.MODID, "logo/" + modId);
                     Minecraft.getInstance().textureManager.register(texture, new DynamicTexture(logo));
                 }
-            } catch(IOException e) {
+            } catch(IOException | RuntimeException e) {
+                // RuntimeException: e.g. Forge only allows root file names for logos and throws
+                // IllegalArgumentException for a logoFile like "assets/<mod>/icon.png". A broken logo must never
+                // crash the video settings screen, so fall back to the placeholder.
                 erroredLogos.add(modId);
                 SodiumClientMod.logger().error("Exception reading logo for " + modId, e);
             }
