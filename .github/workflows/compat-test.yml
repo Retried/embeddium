@@ -1,4 +1,5 @@
-# Runs the game tests with key mods from Valhelsia 5 (Create, Immersive Engineering, Supplementaries, Quark)
+# Runs the game tests with key mods from Valhelsia 5 (Create, Immersive Engineering, Supplementaries, Quark) and the
+# Rubidium Extra replacements (SodiumExtras, SodiumDynamicLights, built here from their repos' main branches)
 # to catch mixin conflicts and crashes that only show up next to those mods
 name: compat-test
 
@@ -6,6 +7,13 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      extras_ref:
+        description: 'Branch of Retried/SodiumExtras to test with'
+        default: 'main'
+      lights_ref:
+        description: 'Branch of Retried/SodiumDynamicLights to test with'
+        default: 'main'
 
 jobs:
   compat-test:
@@ -19,7 +27,27 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: 17
+          # SodiumExtras / SodiumDynamicLights build with Gradle on 25; Embeddium uses the last one, 17
+          java-version: |
+            25
+            21
+            17
+      - name: Check out SodiumExtras
+        uses: actions/checkout@v4
+        with:
+          repository: Retried/SodiumExtras
+          ref: ${{ inputs.extras_ref || 'main' }}
+          path: extra-src/SodiumExtras
+      - name: Check out SodiumDynamicLights
+        uses: actions/checkout@v4
+        with:
+          repository: Retried/SodiumDynamicLights
+          ref: ${{ inputs.lights_ref || 'main' }}
+          path: extra-src/SodiumDynamicLights
+      - name: Build SodiumExtras and SodiumDynamicLights for 1.19.2
+        run: |
+          .github/scripts/build-extra-mod.sh extra-src/SodiumExtras sodiumextras
+          .github/scripts/build-extra-mod.sh extra-src/SodiumDynamicLights sodiumdynamiclights
       - name: Initialize caches
         uses: actions/cache@v4
         with:
