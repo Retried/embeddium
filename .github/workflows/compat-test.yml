@@ -32,7 +32,7 @@ jobs:
       - name: Run game tests with Valhelsia mods
         uses: coactions/setup-xvfb@v1
         with:
-          run: bash -c "set -o pipefail; timeout --signal=KILL 20m ./gradlew runGameTestCiClient -Pembeddium.compat_test 2>&1 | tee gradle-output.log"
+          run: .github/scripts/run-compat-test.sh
       - name: Report errors
         if: ${{ failure() }}
         run: |
