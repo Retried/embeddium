@@ -12,7 +12,7 @@
 |---|---|
 | Minecraft | 1.19.2 |
 | Forge | 43.3.8 (wersja używana przez Valhelsię 5.3.0) |
-| Wersja moda | 0.3.33 |
+| Wersja moda | 0.3.34 |
 | Gałąź | `19.2/modernized` (zmiany na bazie Embeddium 0.3.31 dla 1.19.2) |
 | Licencja | LGPL-3.0, tak jak oryginał |
 
@@ -65,6 +65,7 @@ Kolumna „Źródło” mówi, skąd pochodzi zmiana. „Clean-room” oznacza k
 | Wykrywanie kart na Windows przez D3DKMT | Zamiast OSHI/WMI: szybszy start i dokładne rozpoznanie sterownika OpenGL (ICD) każdej karty. Wersja sterownika NVIDIA jest odczytywana z pliku `nvoglv64.dll`, a nie tylko z napisu wersji OpenGL. Dostosowane do LWJGL 3.3.1 z 1.19.2. Gdy D3DKMT zawiedzie albo nic nie znajdzie, Embeddium wraca do OSHI, a nieznany sterownik jest rozpoznawany po nazwie karty. Linux działa jak wcześniej (PCI w `/sys`). | Sodium `87f165a5`, `7d14b23b` (LGPL) |
 | Crash przy budowaniu chunków (0.3.33) | Na 1.19.2 nie ma obsługi Fabric Rendering API, a Embeddium mimo to próbował renderować modele FRAPI, gdy w paczce były klasy Indigo (w Valhelsii np. przy szybach). Takie modele idą teraz zwykłą ścieżką. | własna |
 | Przycisk „Video Settings...” (0.3.33) | Po ekranie ustawień Embeddium nie otwiera się już od razu ekran vanilla. | własna |
+| Wejście na serwery bez Embeddium (0.3.34) | Kanał sieciowy testów w grze (`embeddium:gametests`) rejestrował się też w normalnej grze, więc serwery bez Embeddium odrzucały połączenie („mismatched mod list”). Kanał nie jest już ładowany poza testami, a brak kanału po drugiej stronie jest akceptowany. | własna |
 | Czytelny błąd przy złej wersji | `mods.toml` wymaga `minecraft [1.19.2]` i `forge [43.3.8,)`, więc zła wersja daje komunikat zamiast crasha. | własna |
 
 ### Opcje i interfejs
