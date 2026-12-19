@@ -17,10 +17,13 @@ uint _draw_id;
 uint _material_params;
 
 #ifdef USE_VERTEX_COMPRESSION
+// Upper 16 bits of the 20-bit position (xyz), material bits and section index (w)
 in uvec4 a_PosId;
 in vec4 a_Color;
-in vec2 a_TexCoord;
-in ivec2 a_LightCoord;
+// Upper 16 bits of the 17-bit block texture coordinates
+in uvec2 a_TexCoord;
+// Block light (bits 0-7), sky light (bits 8-15) and the low bits of the position and texture coordinates (16-31)
+in uint a_LightCoord;
 
 #if !defined(VERT_POS_SCALE)
 #error "VERT_POS_SCALE not defined"
@@ -31,9 +34,14 @@ in ivec2 a_LightCoord;
 #endif
 
 void _vert_init() {
-    _vert_position = (vec3(a_PosId.xyz) * VERT_POS_SCALE + VERT_POS_OFFSET);
-    _vert_tex_diffuse_coord = (a_TexCoord * VERT_TEX_SCALE);
-    _vert_tex_light_coord = a_LightCoord;
+    uint lowBits = a_LightCoord >> 16u;
+
+    uvec3 position = (a_PosId.xyz << 4u) | (uvec3(lowBits, lowBits >> 4u, lowBits >> 8u) & 0xFu);
+    uvec2 texCoord = (a_TexCoord << 1u) | (uvec2(lowBits >> 12u, lowBits >> 13u) & 1u);
+
+    _vert_position = (vec3(position) * VERT_POS_SCALE + VERT_POS_OFFSET);
+    _vert_tex_diffuse_coord = (vec2(texCoord) * VERT_TEX_SCALE);
+    _vert_tex_light_coord = ivec2(uvec2(a_LightCoord, a_LightCoord >> 8u) & 0xFFu);
     _vert_color = a_Color;
 
     _draw_id = (a_PosId.w >> 8u) & 0xFFu;

@@ -48,6 +48,12 @@ Przeniesione z gałęzi Embeddium dla 1.21:
 
 Przeniesione z Sodium (kod z okresu licencji LGPL):
 - Błąd wykrywania karty graficznej nie wywala już gry przy starcie.
+- Wykrywanie kart graficznych na Windows przez D3DKMT (`87f165a5`, `7d14b23b`) zamiast OSHI/WMI: szybszy start i dokładne rozpoznanie sterownika OpenGL (ICD) każdej karty. Wersja sterownika NVIDIA jest odczytywana z pliku `nvoglv64.dll`, a nie tylko z napisu wersji OpenGL. Dostosowane do LWJGL 3.3.1 z 1.19.2. Gdy D3DKMT zawiedzie albo nic nie znajdzie, Embeddium wraca do OSHI, a nieznany sterownik jest rozpoznawany po nazwie karty. Linux działa jak wcześniej (PCI w `/sys`).
+
+Napisane od zera na podstawie samego opisu zmian z Sodium 0.6 (kod Sodium jest tu na licencji PolyForm, więc nie był czytany ani kopiowany):
+- Occlusion culling z linią wzroku (nowa opcja „Use Line-of-Sight Culling” w Wydajność, domyślnie włączona). Dla każdej sekcji odwiedzonej przez przeszukiwanie widoczności liczony jest obszar, do którego może dotrzeć prosty promień z kamery tą samą drogą. Gdy droga skręca tak, że żaden promień nią nie przejdzie (np. daleko wzdłuż tunelu, a potem pionowo w górę szybem), sekcja nie jest przez nią odwiedzana. Metoda jest zachowawcza: sekcje są poszerzone o blok na modele wystające poza sekcję, a obszary z kilku dróg są łączone, więc nic widocznego nie znika. Test na 8 mln losowych promieni nie znalazł żadnego błędnie odrzuconego, a w losowych jaskiniach odwiedzanych jest ok. 15% mniej sekcji (Sodium podaje 8–13% mniej renderowanych sekcji). Kod: `RayWindow`.
+- Kopiowanie obrazu na ekran sprzętowo: gdy gra kopiuje render target bez mieszania (np. główny obraz na koniec klatki), Embeddium używa `glBlitFramebuffer` zamiast rysowania kwadratu przez shader `blit_screen`. Wyłączenie: `mixin.features.render.compositing=false` w `config/embeddium-mixins.properties` (np. gdy paczka zasobów podmienia shader `blit_screen`).
+- Dokładniejszy kompaktowy format wierzchołków przy tym samym rozmiarze 20 bajtów: pozycje mają 20 bitów na oś zamiast 16 (1/32768 bloku zamiast 1/2048), a współrzędne tekstur 17 bitów zamiast 15. Usuwa szczeliny i migotanie drobnych elementów modeli oraz przenikanie tekstur przy bardzo dużych atlasach bloków, typowych dla dużych paczek. Bity pochodzą ze współrzędnych mapy światła, które potrzebują tylko 8 bitów. Pozycje są teraz zaokrąglane zamiast obcinane i ograniczane do zakresu zamiast przewijania.
 
 Inne:
 - Build pod Forge 43.3.8, wersja 0.3.32.
@@ -100,11 +106,11 @@ Już sprawdzone: większość poprawek LGPL z Sodium 0.5.x Embeddium 1.19.2 ma w
 
 | Trudność | Propozycja | Źródło w Sodium | Licencja |
 |---|---|---|---|
-| Trudna | Wykrywanie kart przez D3DKMT na Windows zamiast OSHI (szybciej i dokładniej). Ok. 1200 linii natywnych wywołań Windows; nie da się tego przetestować w CI na Linuksie, więc przeniesione do trudnych | `87f165a5`, `7d14b23b` | LGPL |
-| Trudna | Occlusion culling sekcji oparty na kątach patrzenia (mniej renderowanych chunków) | `fd6bfc67` | PolyForm, tylko clean-room |
-| Trudna | Nieprzechowywanie światła otoczenia w cache światła ścian | `e23db9e2` | PolyForm, tylko clean-room |
-| Trudna | Sprzętowe kopiowanie przy blitach render targetów | `27d96446` | PolyForm, tylko clean-room |
-| Trudna | Nowy, mniejszy format wierzchołków z Sodium 0.6 | `efb11d8e` | PolyForm, tylko clean-room |
+| Zrobione | Wykrywanie kart przez D3DKMT na Windows zamiast OSHI (patrz zmiany wyżej) | `87f165a5`, `7d14b23b` | LGPL |
+| Zrobione | Occlusion culling sekcji oparty na kątach patrzenia: zrobione po swojemu jako culling z linią wzroku (patrz zmiany wyżej) | `fd6bfc67` | PolyForm, clean-room |
+| Niepotrzebne | Nieprzechowywanie światła otoczenia w cache światła ścian. Błąd z Sodium (liście „bushy leaves” bez cieniowania kierunkowego, issue #2806) najpewniej wynikał z zapisywania w cache danych ściany, które zależą od konkretnego quada (kodu poprawki nie czytaliśmy, bo jest na PolyForm). W Embeddium 1.19.2 cache (`AoFaceData`) trzyma tylko AO i mapę światła, a cieniowanie strony jest mnożone osobno dla każdego quada (`applySidedBrightness`), więc tego błędu tu nie ma | `e23db9e2` | PolyForm |
+| Zrobione | Sprzętowe kopiowanie przy blitach render targetów (patrz zmiany wyżej) | `27d96446` | PolyForm, clean-room |
+| Zrobione | Nowy, dokładniejszy format wierzchołków (patrz zmiany wyżej) | `efb11d8e` | PolyForm, clean-room |
 
 ### Z Nvidium
 

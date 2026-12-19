@@ -54,6 +54,7 @@ public final class StandardOptions {
         public static final ResourceLocation BLOCK_FACE_CULLING = new ResourceLocation(SodiumClientMod.MODID, "block_face_culling");
         public static final ResourceLocation COMPACT_VERTEX_FORMAT = new ResourceLocation(SodiumClientMod.MODID, "compact_vertex_format");
         public static final ResourceLocation FOG_OCCLUSION = new ResourceLocation(SodiumClientMod.MODID, "fog_occlusion");
+        public static final ResourceLocation RAY_OCCLUSION_CULLING = new ResourceLocation("embeddium", "ray_occlusion_culling");
         public static final ResourceLocation ENTITY_CULLING = new ResourceLocation(SodiumClientMod.MODID, "entity_culling");
         public static final ResourceLocation ANIMATE_VISIBLE_TEXTURES = new ResourceLocation(SodiumClientMod.MODID, "animate_only_visible_textures");
         public static final ResourceLocation NO_ERROR_CONTEXT = new ResourceLocation(SodiumClientMod.MODID, "no_error_context");

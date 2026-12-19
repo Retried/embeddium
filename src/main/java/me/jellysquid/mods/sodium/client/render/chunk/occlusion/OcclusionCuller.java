@@ -1,6 +1,7 @@
 package me.jellysquid.mods.sodium.client.render.chunk.occlusion;
 
 import it.unimi.dsi.fastutil.longs.Long2ReferenceMap;
+import me.jellysquid.mods.sodium.client.SodiumClientMod;
 import me.jellysquid.mods.sodium.client.render.chunk.RenderSection;
 import me.jellysquid.mods.sodium.client.render.viewport.CameraTransform;
 import me.jellysquid.mods.sodium.client.render.viewport.Viewport;
@@ -24,6 +25,13 @@ public class OcclusionCuller {
 
     private boolean isCameraInUnloadedSection;
 
+    /**
+     * Embeddium: camera used for line-of-sight pruning of the graph search (see {@link RayWindow}), or null if
+     * it is disabled for the current search.
+     */
+    private static CameraTransform rayCamera;
+    private static final float[] RAY_SCRATCH = new float[6];
+
     public OcclusionCuller(Long2ReferenceMap<RenderSection> sections, Level world) {
         this.sections = sections;
         this.world = world;
@@ -39,9 +47,11 @@ public class OcclusionCuller {
         queues.reset();
 
         this.isCameraInUnloadedSection = false;
+        rayCamera = useOcclusionCulling && SodiumClientMod.options().performance.useRayOcclusionCulling ? viewport.getTransform() : null;
         this.init(visitor, queues.write(), viewport, searchDistance, useOcclusionCulling, frame);
         if(this.isCameraInUnloadedSection) {
             useOcclusionCulling = false;
+            rayCamera = null;
         }
 
         while (queues.flip()) {
@@ -94,6 +104,11 @@ public class OcclusionCuller {
     }
 
     private static void visitNeighbors(final WriteQueue<RenderSection> queue, RenderSection section, int outgoing, int frame) {
+        if (rayCamera != null) {
+            visitNeighborsWithRays(queue, section, outgoing, frame, rayCamera);
+            return;
+        }
+
         // Only traverse into neighbors which are actually present.
         // This avoids a null-check on each invocation to enqueue, and since the compiler will see that a null
         // is never encountered (after profiling), it will optimize it away.
@@ -129,6 +144,37 @@ public class OcclusionCuller {
 
         if (GraphDirectionSet.contains(outgoing, GraphDirection.EAST)) {
             visitNode(queue, section.adjacentEast, GraphDirectionSet.of(GraphDirection.WEST), frame);
+        }
+    }
+
+    private static void visitNeighborsWithRays(final WriteQueue<RenderSection> queue, RenderSection section, int outgoing, int frame, CameraTransform camera) {
+        outgoing &= section.getAdjacentMask();
+
+        if (outgoing == GraphDirectionSet.NONE) {
+            return;
+        }
+
+        queue.ensureCapacity(6);
+
+        for (int direction = 0; direction < GraphDirection.COUNT; direction++) {
+            if (!GraphDirectionSet.contains(outgoing, direction)) {
+                continue;
+            }
+
+            RenderSection adjacent = section.getAdjacent(direction);
+
+            if (adjacent == null || !RayWindow.step(section, adjacent, direction, camera, RAY_SCRATCH)) {
+                // No straight line of sight from the camera can go through this face
+                continue;
+            }
+
+            if (adjacent.getLastVisibleFrame() != frame) {
+                RayWindow.set(adjacent, RAY_SCRATCH);
+            } else {
+                RayWindow.merge(adjacent, RAY_SCRATCH);
+            }
+
+            visitNode(queue, adjacent, GraphDirectionSet.of(GraphDirection.opposite(direction)), frame);
         }
     }
 
@@ -228,6 +274,7 @@ public class OcclusionCuller {
 
         section.setLastVisibleFrame(frame);
         section.setIncomingDirections(GraphDirectionSet.NONE);
+        RayWindow.setFull(section, viewport.getTransform());
 
         visitor.visit(section, true);
 
@@ -307,6 +354,7 @@ public class OcclusionCuller {
             return;
         }
 
+        RayWindow.setFull(section, viewport.getTransform());
         visitNode(queue, section, direction, frame);
     }
 

@@ -1,6 +1,7 @@
 package me.jellysquid.mods.sodium.client.compatibility.workarounds.nvidia;
 
 import me.jellysquid.mods.sodium.client.compatibility.environment.GLContextInfo;
+import me.jellysquid.mods.sodium.client.platform.windows.WindowsFileVersion;
 import org.apache.commons.lang3.Validate;
 import org.jetbrains.annotations.Nullable;
 
@@ -33,6 +34,25 @@ public record NvidiaDriverVersion(int major, int minor) {
         }
 
         return new NvidiaDriverVersion(major, minor);
+    }
+
+    /**
+     * Parses the NVIDIA driver version from the file version of the OpenGL driver (nvoglv64.dll).
+     */
+    public static NvidiaDriverVersion parse(WindowsFileVersion version) {
+        // NVIDIA drivers use a strange versioning format, where the major/minor are concatenated into
+        // the end of the file version. For example, driver 526.47 is represented as X.Y.15.2647, where
+        // the X and Y values are the usual for WDDM drivers.
+        int merged = (((version.z() - 10) * 10_000) + version.w());
+        int major = merged / 100;
+        int minor = merged % 100;
+
+        return new NvidiaDriverVersion(major, minor);
+    }
+
+    @Override
+    public String toString() {
+        return "%d.%d".formatted(this.major, this.minor);
     }
 
     /**
