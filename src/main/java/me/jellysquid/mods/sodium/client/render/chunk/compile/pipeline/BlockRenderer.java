@@ -41,6 +41,7 @@ import org.embeddedt.embeddium.impl.render.chunk.sprite.SpriteTransparencyLevelH
 import org.embeddedt.embeddium.render.ShaderModBridge;
 import org.embeddedt.embeddium.render.chunk.ChunkColorWriter;
 import org.embeddedt.embeddium.render.frapi.FRAPIModelUtils;
+import org.embeddedt.embeddium.render.frapi.FRAPIQuadCollector;
 import org.embeddedt.embeddium.render.frapi.FRAPIRenderHandler;
 
 import java.util.Arrays;
@@ -78,6 +79,9 @@ public class BlockRenderer {
     private final SinkingVertexBuilder sinkingVertexBuilder = new SinkingVertexBuilder();
 
     private final FRAPIRenderHandler fabricModelRenderingHandler;
+
+    /** Collects quads of FRAPI models (e.g. from Reforgium) when there is no FRAPI render handler; created on first use */
+    private FRAPIQuadCollector frapiQuadCollector;
 
     private final ChunkColorWriter colorEncoder = ChunkColorWriter.get();
 
@@ -159,12 +163,17 @@ public class BlockRenderer {
             }
         }
 
-        // Delegate FRAPI models to their pipeline. The 1.19.2 backport has no FRAPI render handler, so models that
-        // claim FRAPI support (e.g. when some mod ships Fabric's Indigo classes) take the normal quad path instead.
-        if (this.fabricModelRenderingHandler != null && FRAPIModelUtils.isFRAPIModel(ctx.model())) {
-            this.fabricModelRenderingHandler.reset();
-            this.fabricModelRenderingHandler.renderEmbeddium(ctx, ctx.stack(), random);
-            this.fabricModelRenderingHandler.flush(buffers, ctx.origin());
+        // Delegate FRAPI models to their pipeline. The 1.19.2 backport has no Indigo-based FRAPI render handler, so
+        // models that need FRAPI (e.g. Connectedness connected textures through Reforgium) are run through a small
+        // FRAPI context that hands their quads back to the normal quad pipeline, all render layers at once.
+        if (FRAPIModelUtils.isFRAPIModel(ctx.model())) {
+            if (this.fabricModelRenderingHandler != null) {
+                this.fabricModelRenderingHandler.reset();
+                this.fabricModelRenderingHandler.renderEmbeddium(ctx, ctx.stack(), random);
+                this.fabricModelRenderingHandler.flush(buffers, ctx.origin());
+            } else {
+                this.renderFRAPIModel(ctx, buffers, colorizer, renderOffset);
+            }
             return;
         }
 
@@ -246,6 +255,54 @@ public class BlockRenderer {
         }
 
         return rendered;
+    }
+
+    /**
+     * @return true if {@link #renderModel} renders every render layer of this model in one call, so the caller must
+     * call it only once per block (with the model's first render layer)
+     */
+    public boolean rendersAllLayersAtOnce(BakedModel model) {
+        return this.fabricModelRenderingHandler == null && FRAPIModelUtils.isFRAPIModel(model);
+    }
+
+    private void renderFRAPIModel(BlockRenderContext ctx, ChunkBuildBuffers buffers, ColorProvider<BlockState> colorizer, Vec3 renderOffset) {
+        FRAPIQuadCollector collector = this.frapiQuadCollector;
+        if (collector == null) {
+            this.frapiQuadCollector = collector = new FRAPIQuadCollector();
+        }
+
+        collector.collect(ctx.localSlice(), ctx.state(), ctx.pos(), ctx.model(), ctx.modelData(), ctx.renderLayer(), this.random, ctx.seed());
+
+        for (int layerIndex = 0; layerIndex < collector.layerCount(); layerIndex++) {
+            RenderType layer = collector.layer(layerIndex);
+            var material = DefaultMaterials.forRenderLayer(layer);
+            ChunkModelBuilder meshBuilder = null;
+            LightPipeline lighter = null;
+            var nullCullfaceFlags = QUAD_FLAGS_ALL;
+
+            for (int f = 0; f <= DirectionUtil.ALL_DIRECTIONS.length; f++) {
+                Direction face = f < DirectionUtil.ALL_DIRECTIONS.length ? DirectionUtil.ALL_DIRECTIONS[f] : null;
+                List<BakedQuad> quads = collector.getQuads(layerIndex, face);
+
+                if (quads.isEmpty() || (face != null && !this.isFaceVisible(ctx, face))) {
+                    continue;
+                }
+
+                if (meshBuilder == null) {
+                    meshBuilder = buffers.get(material);
+                    lighter = this.lighters.getLighter(this.getLightingMode(ctx.state(), ctx.model(), ctx.localSlice(), ctx.pos(), layer));
+                }
+
+                if (face != null) {
+                    this.quadRenderingFlags = QUAD_FLAGS_ALL;
+                    this.renderQuadList(ctx, material, lighter, colorizer, renderOffset, buffers, meshBuilder, quads, face);
+                    nullCullfaceFlags &= this.quadRenderingFlags;
+                } else {
+                    this.quadRenderingFlags = nullCullfaceFlags;
+                    this.renderQuadList(ctx, material, lighter, colorizer, renderOffset, buffers, meshBuilder, quads, null);
+                }
+            }
+        }
     }
 
     private List<BakedQuad> getGeometry(BlockRenderContext ctx, Direction face) {
