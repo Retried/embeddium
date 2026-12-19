@@ -1,5 +1,6 @@
 package me.jellysquid.mods.sodium.client.gui;
 
+import me.jellysquid.mods.sodium.client.SodiumClientMod;
 import com.google.common.collect.ImmutableList;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.Window;
@@ -400,6 +401,8 @@ public class SodiumGameOptionPages {
                         .setControl(TickBoxControl::new)
                         .setImpact(OptionImpact.MEDIUM)
                         .setBinding((opts, value) -> opts.performance.useEntityCulling = value, opts -> opts.performance.useEntityCulling)
+                        // Always off while the EntityCulling mod is installed, it culls entities itself
+                        .setEnabled(!SodiumClientMod.isEntityCullingModLoaded())
                         .build()
                 )
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)

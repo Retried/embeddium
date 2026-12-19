@@ -32,6 +32,19 @@ public class SodiumClientMod {
 
     private static String MOD_VERSION;
 
+    private static Boolean entityCullingModLoaded;
+
+    /**
+     * Embeddium: whether tr7zw's EntityCulling mod is installed. Embeddium's own entity culling is then always off,
+     * since both cull the same entities and EntityCulling's ray tracing already covers what ours would skip.
+     */
+    public static boolean isEntityCullingModLoaded() {
+        if (entityCullingModLoaded == null) {
+            entityCullingModLoaded = net.minecraftforge.fml.loading.LoadingModList.get().getModFileById("entityculling") != null;
+        }
+        return entityCullingModLoaded;
+    }
+
     public SodiumClientMod() {
         MOD_VERSION = ModList.get().getModContainerById(MODID).get().getModInfo().getVersion().toString();
         ModLoadingContext.get().registerExtensionPoint(IExtensionPoint.DisplayTest.class, () -> new IExtensionPoint.DisplayTest(() -> NetworkConstants.IGNORESERVERONLY, (a, b) -> true));
