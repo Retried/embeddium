@@ -172,7 +172,7 @@ dependencies {
     if (rootProject.hasProperty("embeddium.compat_test")) {
         listOf(
             "maven.modrinth:create:1.19.2-0.5.1.f",
-            "maven.modrinth:flywheel:0.6.8.a",
+            "maven.modrinth:flywheel:wvGHsmul", // 0.6.8.a for 1.19.2 (the version number alone resolves to the 1.18.2 build)
             "maven.modrinth:immersiveengineering:1.19.2-9.2.4-170",
             "maven.modrinth:supplementaries:1.19.2-2.4.20",
             "maven.modrinth:moonlight:1.19.2-2.3.7",
