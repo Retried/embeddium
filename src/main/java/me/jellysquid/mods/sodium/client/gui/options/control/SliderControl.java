@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 import me.jellysquid.mods.sodium.client.gui.options.Option;
 import me.jellysquid.mods.sodium.client.util.Dim2i;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
@@ -59,6 +60,12 @@ public class SliderControl implements Control<Integer> {
 
         private boolean sliderHeld;
 
+        /**
+         * Edit mode, from TexTrue's Embeddium Options (MIT, see licenses/rso.txt): Enter on a focused
+         * slider toggles it, the thumb gets an outline, and the arrow keys step the value until Enter or a focus change.
+         */
+        private boolean editMode;
+
         public Button(Option<Integer> option, Dim2i dim, int min, int max, int interval, ControlValueFormatter formatter) {
             super(option, dim);
 
@@ -108,6 +115,10 @@ public class SliderControl implements Control<Integer> {
 
             int thumbX = (int) (sliderX + thumbOffset - THUMB_WIDTH);
             int trackY = (int) (sliderY + (sliderHeight / 2f) - ((double) TRACK_HEIGHT / 2));
+
+            if (this.editMode && this.isFocused()) {
+                this.drawRect(drawContext, thumbX - 1, sliderY - 1, thumbX + (THUMB_WIDTH * 2) + 1, sliderY + sliderHeight + 1, 0xFF94E4D3);
+            }
 
             this.drawRect(drawContext, thumbX, sliderY, thumbX + (THUMB_WIDTH * 2), sliderY + sliderHeight, 0xFFFFFFFF);
             this.drawRect(drawContext, sliderX, trackY, sliderX + sliderWidth, trackY + TRACK_HEIGHT, 0xFFFFFFFF);
@@ -161,15 +172,56 @@ public class SliderControl implements Control<Integer> {
             }
         }
 
+        public boolean isEditMode() {
+            return this.editMode;
+        }
+
+        @Override
+        public void setFocused(boolean focused) {
+            super.setFocused(focused);
+
+            if (!focused) {
+                this.editMode = false;
+            }
+        }
+
+        private void stepValue(int steps) {
+            this.option.setValue(Mth.clamp(this.option.getValue() + (this.interval * steps), this.min, this.max));
+            this.thumbPosition = this.getThumbPositionForValue(this.option.getValue());
+        }
+
         @Override
         public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
             if (!isFocused()) return false;
 
-            if (keyCode == InputConstants.KEY_LEFT) {
-                this.option.setValue(Mth.clamp(this.option.getValue() - this.interval, this.min, this.max));
+            if (keyCode == InputConstants.KEY_RETURN || keyCode == InputConstants.KEY_NUMPADENTER) {
+                if (this.option.isAvailable()) {
+                    this.editMode = !this.editMode;
+                }
                 return true;
-            } else if (keyCode == InputConstants.KEY_RIGHT) {
-                this.option.setValue(Mth.clamp(this.option.getValue() + this.interval, this.min, this.max));
+            }
+
+            if (!this.option.isAvailable()) {
+                return false;
+            }
+
+            // Left / right always step a focused slider (as before); in edit mode up / down do too
+            if (keyCode == InputConstants.KEY_LEFT || (this.editMode && keyCode == InputConstants.KEY_DOWN)) {
+                this.stepValue(-1);
+                return true;
+            } else if (keyCode == InputConstants.KEY_RIGHT || (this.editMode && keyCode == InputConstants.KEY_UP)) {
+                this.stepValue(1);
+                return true;
+            }
+
+            return false;
+        }
+
+        /** Shift + mouse wheel over the slider steps the value (the wheel alone still scrolls the page). */
+        @Override
+        public boolean mouseScrolled(double mouseX, double mouseY, double amount) {
+            if (this.option.isAvailable() && amount != 0 && Screen.hasShiftDown() && this.dim.containsCursor(mouseX, mouseY)) {
+                this.stepValue(amount > 0 ? 1 : -1);
                 return true;
             }
 

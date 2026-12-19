@@ -22,7 +22,7 @@ Cel: przenieść do 1.19.2 najnowsze poprawki z gałęzi Embeddium dla 1.21 oraz
 
 1. Pobierz jar z [Releases](https://github.com/Retried/embeddium/releases) albo z artefaktów najnowszego zielonego runu w zakładce [Actions](https://github.com/Retried/embeddium/actions) (artefakt `Embeddium` lub `Embeddium-PR`). Użyj pliku bez `-slim` i `-sources`.
 2. Wrzuć go do folderu `mods`. Jeśli w paczce jest Rubidium, usuń go, bo Embeddium go zastępuje.
-3. Usuń też **Oculus** i **Rubidium Extra** (patrz niżej).
+3. Usuń też **Oculus** i **Rubidium Extra** (patrz niżej). Zamiast Rubidium Extra dodaj [SodiumExtras](https://github.com/Retried/SodiumExtras) i [SodiumDynamicLights](https://github.com/Retried/SodiumDynamicLights) w wersji `1.19.2-forge` (sekcja „Zamiennik Rubidium Extra” niżej).
 
 4. **EntityCulling** zostaw jako osobny mod (wersja 1.19.2 Forge jest w forku [Retried/EntityCulling](https://github.com/Retried/EntityCulling)). Jego kod jest na licencji „tr7zw Protective License” z zakazem użycia komercyjnego, której nie da się połączyć z LGPL-3.0, więc nie jest wbudowany w Embeddium.
 
@@ -30,7 +30,7 @@ Cel: przenieść do 1.19.2 najnowsze poprawki z gałęzi Embeddium dla 1.21 oraz
 
 Valhelsia 5 zawiera Rubidium, Rubidium Extra i Oculus (z paczkami shaderów). Embeddium 0.3 bazuje na Sodium 0.5, a Rubidium 0.6 na Sodium 0.4, więc mody pisane pod wnętrze Rubidium nie działają z Embeddium:
 - **Oculus** dla 1.19.2 kończy się na wersji 1.6.9a i odwołuje się do klas Rubidium, których w Embeddium nie ma (np. `gl.compile.ChunkBuildContext`). Embeddium celowo blokuje Oculusa starszego niż 1.6.15, a taki istnieje tylko dla 1.20.1. Na 1.19.2 Embeddium oznacza więc brak shaderów.
-- **Rubidium Extra** (ostatnia wersja 0.4.19 dla 1.19.2) też jest pisany pod Rubidium i najpewniej nie zadziała.
+- **Rubidium Extra** (ostatnia wersja 0.4.19 dla 1.19.2) też jest pisany pod Rubidium i najpewniej nie zadziała. Zastępują go SodiumExtras i SodiumDynamicLights; zoom i zanikanie chunków z Rubidium Extra nie mają jeszcze odpowiednika.
 
 ### Budowanie i testy
 
@@ -58,10 +58,21 @@ Inne:
 - Optymalizacja renderowania cząsteczek wyłącza się sama, gdy inny mod modyfikuje mixinem `SingleQuadParticle`, żeby jego zmiany działały. Napisane od zera na podstawie samego opisu problemu z Sodium `0373cc60` (PolyForm). Wymuszenie: `-Dembeddium.forceFastParticles=true`.
 - Moduł paczek shaderów jest wyłączony: zakładka „Shader Packs...” (otwierająca Oculusa/Iris) nie pojawia się w ustawieniach wideo (`ENABLE_SHADER_PACK_BUTTON` w `EmbeddiumVideoOptionsScreen`). Wszystkie propozycje związane z shaderami są na liście odłożonych.
 - Nowa opcja „Use Smooth Entity Lighting” (Jakość w ustawieniach wideo, domyślnie wyłączona), przeniesiona z gałęzi Embeddium 1.16.5. Oświetlenie bytów i obrazów zmienia się płynnie przy przechodzeniu między blokami.
-- Test zgodności w CI (`compat-test`): testy w grze z modami z Valhelsii 5 (Create 0.5.1.f + Flywheel 0.6.8.a, Immersive Engineering, Supplementaries + Moonlight, Quark + AutoRegLib) w wersjach 1.19.2 Forge z Modrinth. Lokalnie: `./gradlew runGameTestCiClient -Pembeddium.compat_test`.
+- Test zgodności w CI (`compat-test`): testy w grze z modami z Valhelsii 5 (Create 0.5.1.a + Flywheel 0.6.8.a, Immersive Engineering, Supplementaries + Moonlight, Quark + AutoRegLib) w wersjach 1.19.2 Forge z Modrinth, przypiętych po ID wersji. Nowsze Create wymaga Flywheela 0.6.9+, który jest tylko wewnątrz jara Create i nie działa w środowisku dev. Uruchamiane są tylko testy Embeddium (testy logiki innych modów, np. Create, są pomijane), a przy błędzie ładowania test kończy się od razu i pokazuje przyczynę w adnotacji. Lokalnie: `./gradlew runGameTestCiClient -Pembeddium.compat_test`.
+- Uproszczona obsługa eksperymentalnego pipeline'u światła Forge (opcja `experimentalForgeLightPipelineEnabled` w `forge-client.toml`), przeniesiona z Embeddium 1.0 (`c5535166`). Embeddium liczy światło wierzchołków bezpośrednio na swoim quadzie, wywołując obliczenia Forge, zamiast budować dla każdego quada `BakedQuad` i przechwytywać wynik sztucznym vertex consumerem. Forge 43 nie ma do tego API, więc metody są wywoływane przez mixin invoker (`QuadLighterAccessor`).
 - Wydania: wypchnięcie taga (np. `0.3.32`) buduje jar release bez sufiksu beta, uruchamia testy w grze i tworzy GitHub Release z jarem. Workflow można też uruchomić ręcznie dla istniejącego taga. Stary krok `publishMods` (publikacja na CurseForge/Modrinth oryginału) został usunięty.
+- Tryb edycji suwaków z TexTrue's Embeddium Options (MIT, `licenses/rso.txt`): Enter na zaznaczonym suwaku włącza tryb edycji (suwak dostaje obwódkę), w którym wartość zmieniają też strzałki góra/dół. Shift + kółko myszy nad suwakiem zmienia wartość o jeden krok, samo kółko dalej przewija stronę. Strzałki lewo/prawo działają jak wcześniej.
+- `compat-test` buduje też SodiumExtras i SodiumDynamicLights (gałąź `main`, przy ręcznym uruchomieniu można podać inne) dla 1.19.2 na jarze tego Embeddium (`.github/scripts/build-extra-mod.sh`) i uruchamia testy w grze razem z nimi i z modami Valhelsii.
 
 Pominięte, bo poprawiany kod nie istnieje w 1.19.2: pozycje w vertex buffer writerze (API `BufferBuilder` z 1.21), flush chunk vertex consumerów i culling bytów na smyczy.
+
+### Zamiennik Rubidium Extra
+
+Funkcje Rubidium Extra są w dwóch osobnych modach (MIT), bo Embeddium ma zostać czystym modem wydajnościowym. Oba mają cel `1.19.2-forge` (Forge 43.3.8) i strony w ustawieniach wideo przez wbudowane API Embeddium (`OptionGUIConstructionEvent`), bez Sodium Options API:
+- [SodiumExtras](https://github.com/Retried/SodiumExtras): licznik FPS, pełny ekran bez ramki, wyłączanie mgły i cienia czcionki, wysokość chmur, culling bytów i block entities po odległości, True Darkness. Przy pierwszym starcie, gdy nie ma jeszcze `sodiumextras-client.toml`, przejmuje ustawienia z `config/rubidium_extras.toml`, więc Valhelsia wygląda tak samo jak z Rubidium Extra.
+- [SodiumDynamicLights](https://github.com/Retried/SodiumDynamicLights): dynamiczne światło od przedmiotów w ręce, płonących bytów, TNT itd.
+
+Budowanie: najprościej z katalogu tego repo przez `.github/scripts/build-extra-mod.sh <katalog moda> <nazwa>` (tak jak robi to CI). Skrypt buduje jar tego Embeddium i wkłada go do `../sodium-options-api/dist` obok moda, bo publiczne Embeddium 0.3.18.1 dla 1.19.2 nie ma API opcji. Potem w kopii moda zostawia tylko cel 1.19.2 (pozostałe cele wymagają lokalnie budowanego Sodium Options API) i kopiuje gotowy jar do `extra-mods-1.19.2/`. Skrypt zmienia `settings.gradle.kts` w tej kopii, więc użyj osobnego klona.
 
 ## Propozycje dalszych zmian
 
@@ -69,8 +80,9 @@ Pominięte, bo poprawiany kod nie istnieje w 1.19.2: pozycje w vertex buffer wri
 
 | Trudność | Propozycja |
 |---|---|
-| Trudna | Zamiennik Rubidium Extra dla Embeddium 1.19.2 (dynamiczne światło, FPS counter, zanikanie chunków itd.) albo warstwa zgodności. |
-| Trudna | Wybrane funkcje Embeddium 1.0 (1.21), np. nowe API opcji i uproszczony pipeline światła Forge. Wymagają dużego przepisania pod API Forge 1.19.2. |
+| Średnia | Brakujące funkcje Rubidium Extra w SodiumExtras: zoom i zanikanie chunków (reszta jest już w SodiumExtras i SodiumDynamicLights). |
+| Zrobione | Uproszczony pipeline światła Forge z Embeddium 1.0 (patrz zmiany wyżej). |
+| Celowo pominięte | Nowe API opcji z Embeddium 1.0. To głównie przeniesienie tych samych klas opcji z `me.jellysquid.mods.sodium.client.gui.options` do `org.embeddedt.embeddium.api.options`. Na 1.19.2 zepsułoby to wszystkie dodatki zbudowane pod obecne API (w tym SodiumExtras i SodiumDynamicLights), a nie daje nowych możliwości: zdarzenia `OptionGUIConstructionEvent`, `OptionPageConstructionEvent` i `OptionGroupConstructionEvent` już tu są. |
 
 ### Z Sodium
 
@@ -92,21 +104,6 @@ Już sprawdzone: większość poprawek LGPL z Sodium 0.5.x Embeddium 1.19.2 ma w
 | Trudna | Nieprzechowywanie światła otoczenia w cache światła ścian | `e23db9e2` | PolyForm, tylko clean-room |
 | Trudna | Sprzętowe kopiowanie przy blitach render targetów | `27d96446` | PolyForm, tylko clean-room |
 | Trudna | Nowy, mniejszy format wierzchołków z Sodium 0.6 | `efb11d8e` | PolyForm, tylko clean-room |
-
-### Z dodatkowych repozytoriów
-
-Przejrzane forki: [SodiumDynamicLights](https://github.com/Retried/SodiumDynamicLights), [SodiumExtras](https://github.com/Retried/SodiumExtras) i [TexTrue's Embeddium Options](https://github.com/Retried/textrues-embeddium-options). Wszystkie trzy są na licencji **MIT**, którą można łączyć z LGPL-3.0, jeśli zostawi się informację o autorach i licencji (tak jak już jest z `licenses/rso.txt`).
-
-Razem odpowiadają one za funkcje Rubidium Extra, którego Valhelsia 5 używa, a który nie działa z Embeddium. Dynamiczne światło i dodatki najlepiej wypuścić jako **osobne mody dla 1.19.2**, a nie wbudowywać w Embeddium. Embeddium zostaje wtedy czystym modem wydajnościowym, a paczka dostaje zamiennik Rubidium Extra.
-
-| Trudność | Propozycja | Repozytorium | Licencja |
-|---|---|---|---|
-| Łatwa | Tryb edycji suwaków w ekranie opcji: po kliknięciu wartość zmienia się strzałkami, co ułatwia precyzyjne ustawianie. Embeddium ma już resztę GUI z tego moda (zakładki, wyszukiwarkę, przycisk paczek shaderów) i oznacza ten mod jako niekompatybilny, więc brakuje tylko tej funkcji. | textrues-embeddium-options (`MixinSliderControlElement`) | MIT |
-| Łatwa | Przenieść ustawienia z `rubidium_extras.toml` w Valhelsii (wysokość chmur, mgła, pełny ekran bez ramki, licznik FPS, dystans bytów) do `sodiumextras-client.toml`, żeby po zamianie modów paczka wyglądała tak samo. | SodiumExtras + config Valhelsii | MIT |
-| Średnia | Wersja SodiumExtras dla 1.19.2 Forge: licznik FPS, pełny ekran bez ramki, wyłączanie mgły i cienia czcionki, wysokość chmur, culling bytów i block entities po odległości, True Darkness. Projekt ma już cel `1.20.1-forge` (Forge legacy) zbudowany na Embeddium 0.3, więc trzeba dodać `versions/1.19.2-forge` i dopasować różnice API 1.19.2 → 1.20.1. | SodiumExtras | MIT |
-| Średnia | Wersja SodiumDynamicLights dla 1.19.2 Forge: dynamiczne światło od pochodni w ręce, płonących bytów, TNT itd. Mixiny do Sodium celują w `me.jellysquid...LightDataAccess` i `FlatLightPipeline`, które Embeddium 0.3 na 1.19.2 ma pod tymi samymi nazwami. Do zrobienia jak wyżej: nowy cel `1.19.2-forge` i różnice API świata. | SodiumDynamicLights | MIT |
-| Średnia | Strony ustawień obu modów przez wbudowane API Embeddium (`OptionGUIConstructionEvent`) zamiast osobnego Sodium Options API, którego nie ma w repo i które trzeba budować lokalnie. Wtedy na 1.19.2 nie jest potrzebna żadna dodatkowa biblioteka. | SodiumExtras, SodiumDynamicLights | MIT |
-| Średnia | Testy w CI (`compat-test`) rozszerzone o te dwa mody, żeby wyłapać konflikty mixinów z Embeddium. | to repo | — |
 
 ### Z Nvidium
 

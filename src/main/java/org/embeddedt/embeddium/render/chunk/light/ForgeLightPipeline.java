@@ -1,42 +1,39 @@
 package org.embeddedt.embeddium.render.chunk.light;
 
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Matrix3f;
-import com.mojang.math.Matrix4f;
 import me.jellysquid.mods.sodium.client.model.light.LightPipeline;
-import me.jellysquid.mods.sodium.client.model.light.data.ArrayLightDataCache;
 import me.jellysquid.mods.sodium.client.model.light.data.LightDataAccess;
 import me.jellysquid.mods.sodium.client.model.light.data.QuadLightData;
 import me.jellysquid.mods.sodium.client.model.quad.ModelQuadView;
+import me.jellysquid.mods.sodium.mixin.features.model.QuadLighterAccessor;
 import net.minecraft.client.color.block.BlockColors;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockAndTintGetter;
-import net.minecraftforge.client.model.IQuadTransformer;
 import net.minecraftforge.client.model.lighting.FlatQuadLighter;
 import net.minecraftforge.client.model.lighting.QuadLighter;
 import net.minecraftforge.client.model.lighting.SmoothQuadLighter;
-import net.minecraftforge.client.textures.UnitTextureAtlasSprite;
 
 /**
  * Implements an Embeddium-compatible frontend for the Forge light pipeline.
+ * <p>
+ * Backport of the simplified handling from Embeddium 1.0: the per-vertex math of {@link QuadLighter#process} is done
+ * here directly on Embeddium's quad, calling Forge's brightness and lightmap calculations, instead of copying the quad
+ * into a {@link net.minecraft.client.renderer.block.model.BakedQuad} and capturing the result with a fake vertex
+ * consumer. Forge 43 has no public API for this, so the two protected methods are reached through a mixin invoker.
  */
 public class ForgeLightPipeline implements LightPipeline {
     private final QuadLighter forgeLighter;
+    private final QuadLighterAccessor forgeLighterAccess;
     private final BlockAndTintGetter level;
-    private final LightDataConsumer consumer = new LightDataConsumer();
-    private final int[] mutableQuadVertexData = new int[32];
-    private final BakedQuad mutableQuadWithoutShade = new BakedQuad(mutableQuadVertexData, -1, Direction.UP, UnitTextureAtlasSprite.INSTANCE, false);
-    private final BakedQuad mutableQuadWithShade = new BakedQuad(mutableQuadVertexData, -1, Direction.UP, UnitTextureAtlasSprite.INSTANCE, true);
-    private static final PoseStack.Pose EMPTY = new PoseStack.Pose(new Matrix4f(), new Matrix3f());
+
+    private final float[] adjustedPosition = new float[3];
+    private final byte[] normal = new byte[3];
 
     private long cachedPos = Long.MIN_VALUE;
 
     public ForgeLightPipeline(LightDataAccess cache, QuadLighter forgeLighter) {
         this.forgeLighter = forgeLighter;
+        this.forgeLighterAccess = (QuadLighterAccessor) forgeLighter;
         this.level = cache.getWorld();
     }
 
@@ -56,94 +53,55 @@ public class ForgeLightPipeline implements LightPipeline {
         }
     }
 
-    private BakedQuad generateForgeQuad(ModelQuadView quad, boolean hasShade) {
-        int[] vData = this.mutableQuadVertexData;
-        for(int i = 0; i < 4; i++) {
-            int vertexBase = i * IQuadTransformer.STRIDE;
-            vData[vertexBase + IQuadTransformer.POSITION] = Float.floatToIntBits(quad.getX(i));
-            vData[vertexBase + IQuadTransformer.POSITION + 1] = Float.floatToIntBits(quad.getY(i));
-            vData[vertexBase + IQuadTransformer.POSITION + 2] = Float.floatToIntBits(quad.getZ(i));
-            vData[vertexBase + IQuadTransformer.NORMAL] = quad.getForgeNormal(i);
-            // Do not tell Forge about the packed light, so that it doesn't use it in the lightmap calculation
-            vData[vertexBase + IQuadTransformer.UV2] = 0;
-        }
-        return hasShade ? this.mutableQuadWithShade : this.mutableQuadWithoutShade;
-    }
-
     @Override
     public void calculate(ModelQuadView quad, BlockPos pos, QuadLightData out, Direction cullFace, Direction lightFace, boolean shade) {
         this.computeLightData(pos);
-        BakedQuad forgeQuad;
-        if(quad instanceof BakedQuad) {
-            forgeQuad = generateForgeQuad(quad, ((BakedQuad)quad).isShade());
-        } else {
-            forgeQuad = generateForgeQuad(quad, false);
+
+        byte[] normal = this.normal;
+        float[] adjustedPosition = this.adjustedPosition;
+
+        // Same as QuadLighter#process. Quads without a normal get the face normal computed from their corners.
+        boolean computeFaceNormal = (quad.getForgeNormal(0) & 0xFFFFFF) == 0;
+        float faceNormalX = 0, faceNormalY = 0, faceNormalZ = 0;
+        if (computeFaceNormal) {
+            float abX = quad.getX(1) - quad.getX(0), abY = quad.getY(1) - quad.getY(0), abZ = quad.getZ(1) - quad.getZ(0);
+            float acX = quad.getX(2) - quad.getX(0), acY = quad.getY(2) - quad.getY(0), acZ = quad.getZ(2) - quad.getZ(0);
+            faceNormalX = abY * acZ - abZ * acY;
+            faceNormalY = abZ * acX - abX * acZ;
+            faceNormalZ = abX * acY - abY * acX;
+            float len = (float) Math.sqrt(faceNormalX * faceNormalX + faceNormalY * faceNormalY + faceNormalZ * faceNormalZ);
+            if (len != 0) {
+                faceNormalX /= len;
+                faceNormalY /= len;
+                faceNormalZ /= len;
+            }
         }
-        forgeLighter.process(consumer, EMPTY, forgeQuad, OverlayTexture.NO_OVERLAY);
-        System.arraycopy(consumer.lm, 0, out.lm, 0, 4);
-        System.arraycopy(consumer.brightness, 0, out.br, 0, 4);
+
+        for (int i = 0; i < 4; i++) {
+            if (computeFaceNormal) {
+                normal[0] = (byte) (faceNormalX * 127);
+                normal[1] = (byte) (faceNormalY * 127);
+                normal[2] = (byte) (faceNormalZ * 127);
+            } else {
+                int packedNormal = quad.getForgeNormal(i);
+                normal[0] = (byte) (packedNormal & 0xFF);
+                normal[1] = (byte) ((packedNormal >> 8) & 0xFF);
+                normal[2] = (byte) ((packedNormal >> 16) & 0xFF);
+            }
+
+            float nx = normal[0] / 127f, ny = normal[1] / 127f, nz = normal[2] / 127f;
+            adjustedPosition[0] = quad.getX(i) - 0.5f + (nx * 0.5f);
+            adjustedPosition[1] = quad.getY(i) - 0.5f + (ny * 0.5f);
+            adjustedPosition[2] = quad.getZ(i) - 0.5f + (nz * 0.5f);
+
+            // The packed light of the quad is applied later by Embeddium, so it is not mixed in here
+            out.br[i] = forgeLighterAccess.embeddium$calculateBrightness(adjustedPosition) * level.getShade(nx, ny, nz, shade);
+            out.lm[i] = forgeLighterAccess.embeddium$calculateLightmap(adjustedPosition, normal);
+        }
     }
 
     @Override
     public void reset() {
         this.cachedPos = Long.MIN_VALUE;
-    }
-
-    static class LightDataConsumer implements VertexConsumer {
-        float[] brightness;
-        int[] lm;
-
-        // This should always override the exact overload called in QuadLighter#process. We use it to capture the
-        // brightness and lightmap.
-        @Override
-        public void putBulkData(PoseStack.Pose pose, BakedQuad quad, float[] brightness, float r, float g, float b, int[] lm, int overlay, boolean colorize) {
-            this.brightness = brightness;
-            this.lm = lm;
-        }
-
-        @Override
-        public VertexConsumer vertex(double pX, double pY, double pZ) {
-            return this;
-        }
-
-        @Override
-        public VertexConsumer color(int pRed, int pGreen, int pBlue, int pAlpha) {
-            return this;
-        }
-
-        @Override
-        public VertexConsumer uv(float pU, float pV) {
-            return this;
-        }
-
-        @Override
-        public VertexConsumer overlayCoords(int pU, int pV) {
-            return this;
-        }
-
-        @Override
-        public VertexConsumer uv2(int pU, int pV) {
-            return this;
-        }
-
-        @Override
-        public VertexConsumer normal(float pX, float pY, float pZ) {
-            return this;
-        }
-
-        @Override
-        public void endVertex() {
-
-        }
-
-        @Override
-        public void defaultColor(int pDefaultR, int pDefaultG, int pDefaultB, int pDefaultA) {
-
-        }
-
-        @Override
-        public void unsetDefaultColor() {
-
-        }
     }
 }
