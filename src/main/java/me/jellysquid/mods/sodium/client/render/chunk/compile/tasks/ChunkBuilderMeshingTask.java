@@ -137,6 +137,11 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                                 context.update(blockPos, modelOffset, blockState, model, seed, modelData, layer);
                                 cache.getBlockRenderer()
                                         .renderModel(context, buffers);
+
+                                // FRAPI models without a FRAPI render handler emit all their layers in one pass
+                                if (cache.getBlockRenderer().rendersAllLayersAtOnce(model)) {
+                                    break;
+                                }
                             }
                         }
 
