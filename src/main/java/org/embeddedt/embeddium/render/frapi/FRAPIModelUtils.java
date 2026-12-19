@@ -9,6 +9,6 @@ public class FRAPIModelUtils {
             return false;
         }
 
-        return !((FabricBakedModel)model).isVanillaAdapter();
+        return model instanceof FabricBakedModel fabricModel && !fabricModel.isVanillaAdapter();
     }
 }

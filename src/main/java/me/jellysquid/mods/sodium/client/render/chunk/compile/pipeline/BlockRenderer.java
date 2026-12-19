@@ -152,8 +152,9 @@ public class BlockRenderer {
             }
         }
 
-        // Delegate FRAPI models to their pipeline
-        if (FRAPIModelUtils.isFRAPIModel(ctx.model())) {
+        // Delegate FRAPI models to their pipeline. The 1.19.2 backport has no FRAPI render handler, so models that
+        // claim FRAPI support (e.g. when some mod ships Fabric's Indigo classes) take the normal quad path instead.
+        if (this.fabricModelRenderingHandler != null && FRAPIModelUtils.isFRAPIModel(ctx.model())) {
             this.fabricModelRenderingHandler.reset();
             this.fabricModelRenderingHandler.renderEmbeddium(ctx, ctx.stack(), random);
             this.fabricModelRenderingHandler.flush(buffers, ctx.origin());
