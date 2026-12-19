@@ -18,6 +18,17 @@ if [ ! -d "$src/versions/$target" ]; then
   exit 0
 fi
 
+# The mods compile against this Embeddium (local:embeddium:0.3.32+mc1.19.2 from ../sodium-options-api/dist, next to
+# the checkout): the public 1.19.2 releases predate the options API they use
+embeddium_jar="$(ls build/libs/embeddium-*.jar 2>/dev/null | grep -vE -- '-(sources|slim)\.jar$' | head -n 1 || true)"
+if [ -z "$embeddium_jar" ]; then
+  ./gradlew assemble
+  embeddium_jar="$(ls build/libs/embeddium-*.jar | grep -vE -- '-(sources|slim)\.jar$' | head -n 1)"
+fi
+dist="$(dirname "$src")/sodium-options-api/dist"
+mkdir -p "$dist"
+cp "$embeddium_jar" "$dist/embeddium-0.3.32+mc1.19.2.jar"
+
 cd "$src"
 vcs="$(sed -n 's/^val vcsTarget = "\(.*\)"/\1/p' settings.gradle.kts)"
 # multi-line lists: collapse first, then replace
