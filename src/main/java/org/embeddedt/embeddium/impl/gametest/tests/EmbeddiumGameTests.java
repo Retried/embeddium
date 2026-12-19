@@ -17,7 +17,11 @@ import org.embeddedt.embeddium.impl.gametest.content.TestRegistry;
 import org.embeddedt.embeddium.impl.gametest.content.client.InstrumentingModelWrapper;
 import org.embeddedt.embeddium.impl.gametest.util.TestUtils;
 
+import me.jellysquid.mods.sodium.client.SodiumClientMod;
+import me.jellysquid.mods.sodium.client.render.SodiumWorldRenderer;
+
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 public class EmbeddiumGameTests {
@@ -118,5 +122,52 @@ public class EmbeddiumGameTests {
         } catch (ReflectiveOperationException e) {
             return e.toString();
         }
+    }
+
+    /**
+     * Turns on asynchronous occlusion culling, reloads the renderer and checks that the render lists are filled from
+     * the cull thread without errors, then restores the option.
+     */
+    @GameTest(timeoutTicks = 600)
+    public static void testAsyncOcclusionCulling(GameTestHelper helper) {
+        helper.setBlock(new BlockPos(1, 0, 1), Blocks.STONE);
+        // 0 = not started, 1 = renderer reloaded with the option on, 2 = checked
+        var stage = new AtomicInteger();
+        var failure = new AtomicReference<String>();
+        var pending = new AtomicBoolean();
+        var originalValue = SodiumClientMod.options().performance.useAsyncOcclusionCulling;
+        helper.succeedWhen(() -> {
+            if (stage.get() < 2 && pending.compareAndSet(false, true)) {
+                Minecraft.getInstance().execute(() -> {
+                    try {
+                        var renderer = SodiumWorldRenderer.instanceNullable();
+                        if (renderer == null) {
+                            return;
+                        }
+                        if (stage.get() == 0) {
+                            SodiumClientMod.options().performance.useAsyncOcclusionCulling = true;
+                            Minecraft.getInstance().levelRenderer.allChanged();
+                            stage.set(1);
+                            return;
+                        }
+                        int state = renderer.getAsyncOcclusionCullingState();
+                        if (state != 1) {
+                            failure.set(state == 0 ? "renderer did not start the async culler" : "an async search failed, see log");
+                        } else if (renderer.getVisibleChunkCount() == 0) {
+                            return; // nothing drawn from the cull thread yet
+                        }
+                        SodiumClientMod.options().performance.useAsyncOcclusionCulling = originalValue;
+                        Minecraft.getInstance().levelRenderer.allChanged();
+                        stage.set(2);
+                    } finally {
+                        pending.set(false);
+                    }
+                });
+            }
+            if (stage.get() < 2) {
+                throw new GameTestAssertException("Waiting for chunks drawn with async occlusion culling");
+            }
+            assertTrue(failure.get() == null, String.valueOf(failure.get()));
+        });
     }
 }

@@ -23,6 +23,7 @@ import me.jellysquid.mods.sodium.client.render.chunk.data.BuiltSectionMeshParts;
 import me.jellysquid.mods.sodium.client.render.chunk.lists.ChunkRenderList;
 import me.jellysquid.mods.sodium.client.render.chunk.lists.SortedRenderLists;
 import me.jellysquid.mods.sodium.client.render.chunk.lists.VisibleChunkCollector;
+import me.jellysquid.mods.sodium.client.render.chunk.occlusion.AsyncOcclusionCuller;
 import me.jellysquid.mods.sodium.client.render.chunk.occlusion.GraphDirection;
 import me.jellysquid.mods.sodium.client.render.chunk.occlusion.OcclusionCuller;
 import me.jellysquid.mods.sodium.client.render.chunk.region.RenderRegion;
@@ -53,6 +54,7 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.embeddedt.embeddium.api.ChunkMeshEvent;
 import org.embeddedt.embeddium.render.ShaderModBridge;
 import org.embeddedt.embeddium.render.chunk.sorting.TranslucentQuadAnalyzer;
+import org.embeddedt.embeddium.util.sodium.FlawlessFrames;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -69,6 +71,12 @@ public class RenderSectionManager {
 
     private final Long2ReferenceMap<RenderSection> sectionByPosition = new Long2ReferenceOpenHashMap<>();
 
+    /**
+     * Embeddium: guards changes of {@link #sectionByPosition}, so the asynchronous occlusion culler can look sections up
+     * from its own thread. The render thread is the only writer, so its own reads need no lock.
+     */
+    private final Object sectionByPositionLock = new Object();
+
     private final ConcurrentLinkedDeque<ChunkJobResult<ChunkBuildOutput>> buildResults = new ConcurrentLinkedDeque<>();
     private final ConcurrentLinkedDeque<Runnable> asyncSubmittedTasks = new ConcurrentLinkedDeque<>();
 
@@ -79,6 +87,12 @@ public class RenderSectionManager {
     private final ReferenceSet<RenderSection> sectionsWithGlobalEntities = new ReferenceOpenHashSet<>();
 
     private final OcclusionCuller occlusionCuller;
+
+    // Embeddium: null unless the "async occlusion culling" option was on when this renderer was created
+    private final @Nullable AsyncOcclusionCuller asyncOcclusionCuller;
+
+    // Embeddium: the render frame of the last async result taken into the render lists
+    private int lastReplayedFrame = -1;
 
     private final int renderDistance;
 
@@ -120,6 +134,9 @@ public class RenderSectionManager {
 
         this.renderLists = SortedRenderLists.empty();
         this.occlusionCuller = new OcclusionCuller(Long2ReferenceMaps.unmodifiable(this.sectionByPosition), this.world);
+        this.asyncOcclusionCuller = SodiumClientMod.options().performance.useAsyncOcclusionCulling
+                ? new AsyncOcclusionCuller(Long2ReferenceMaps.unmodifiable(Long2ReferenceMaps.synchronize(this.sectionByPosition, this.sectionByPositionLock)), this.world)
+                : null;
 
         this.rebuildLists = new EnumMap<>(ChunkUpdateType.class);
 
@@ -220,6 +237,11 @@ public class RenderSectionManager {
     }
 
     private void createTerrainRenderList(Camera camera, Viewport viewport, int frame, boolean spectator) {
+        if (this.asyncOcclusionCuller != null) {
+            this.createTerrainRenderListAsync(this.asyncOcclusionCuller, camera, viewport, frame, spectator);
+            return;
+        }
+
         this.resetRenderLists();
 
         final var searchDistance = this.getSearchDistance();
@@ -236,6 +258,74 @@ public class RenderSectionManager {
 
         this.checkTranslucencyChange();
     }
+
+    /**
+     * Embeddium: asynchronous occlusion culling (idea from Nvidium's AsyncOcclusionTracker). When the graph changed, a
+     * new search is handed to the cull thread; the newest finished search, if there is one, is then replayed into the
+     * render lists and rebuild queues here on the render thread. Until a search finishes, the previous lists stay.
+     */
+    private void createTerrainRenderListAsync(AsyncOcclusionCuller culler, Camera camera, Viewport viewport, int frame, boolean spectator) {
+        AsyncOcclusionCuller.Result result = null;
+
+        if (this.needsUpdate) {
+            var request = new AsyncOcclusionCuller.Request(viewport.widened(AsyncOcclusionCuller.FRUSTUM_WIDENING),
+                    this.getSearchDistance(), this.shouldUseOcclusionCulling(camera, spectator));
+
+            if (FlawlessFrames.isActive()) {
+                // frames which are recorded (e.g. by a replay mod) must show exactly the current camera
+                result = culler.searchNow(request);
+            } else {
+                culler.submit(request);
+            }
+        }
+
+        if (result == null) {
+            result = culler.poll();
+        }
+
+        if (result == null) {
+            return;
+        }
+
+        try {
+            this.replayVisibleSections(result, viewport, frame);
+        } finally {
+            culler.recycle(result);
+        }
+    }
+
+    private void replayVisibleSections(AsyncOcclusionCuller.Result result, Viewport viewport, int frame) {
+        long start = System.nanoTime();
+
+        var visitor = new VisibleChunkCollector(frame);
+
+        for (int i = 0, size = result.size(); i < size; i++) {
+            RenderSection section = result.getSection(i);
+
+            if (section.isDisposed()) {
+                // unloaded after the search reached it
+                continue;
+            }
+
+            section.setLastReplayedFrame(frame);
+
+            // The search used a widened frustum, so drop what the current camera does not see
+            boolean visible = result.isVisible(i) && OcclusionCuller.isWithinFrustum(viewport, section);
+
+            visitor.visit(section, visible);
+        }
+
+        this.renderLists = visitor.createRenderLists();
+        this.rebuildLists = visitor.getRebuildLists();
+        this.lastReplayedFrame = frame;
+
+        this.recordVisibilityPass(result.getSearchNanos());
+        this.lastReplayNanos = System.nanoTime() - start;
+
+        this.checkTranslucencyChange();
+    }
+
+    private long lastReplayNanos;
 
     // Debug statistics for F3 (idea from Nvidium's statistics): how long the visibility search takes
     private long lastVisibilityPassNanos;
@@ -294,7 +384,9 @@ public class RenderSectionManager {
         RenderSection renderSection = new RenderSection(region, x, y, z);
         region.addSection(renderSection);
 
-        this.sectionByPosition.put(key, renderSection);
+        synchronized (this.sectionByPositionLock) {
+            this.sectionByPosition.put(key, renderSection);
+        }
 
         ChunkAccess chunk = this.world.getChunk(x, z);
         LevelChunkSection section = chunk.getSections()[this.world.getSectionIndexFromSectionY(y)];
@@ -312,7 +404,11 @@ public class RenderSectionManager {
     }
 
     public void onSectionRemoved(int x, int y, int z) {
-        RenderSection section = this.sectionByPosition.remove(SectionPos.asLong(x, y, z));
+        RenderSection section;
+
+        synchronized (this.sectionByPositionLock) {
+            section = this.sectionByPosition.remove(SectionPos.asLong(x, y, z));
+        }
 
         if (section == null) {
             return;
@@ -379,6 +475,11 @@ public class RenderSectionManager {
 
         if (render == null) {
             return false;
+        }
+
+        if (this.asyncOcclusionCuller != null) {
+            // the cull thread owns getLastVisibleFrame() then, so use what the render lists were last built from
+            return render.getLastReplayedFrame() == this.lastReplayedFrame;
         }
 
         return render.getLastVisibleFrame() == this.lastUpdatedFrame;
@@ -576,8 +677,21 @@ public class RenderSectionManager {
         this.needsUpdate = true;
     }
 
+    /**
+     * Embeddium: 0 if this renderer does not use asynchronous occlusion culling, 1 if it does, 2 if it does and a search
+     * failed with an exception.
+     */
+    public int getAsyncOcclusionCullingState() {
+        if (this.asyncOcclusionCuller == null) {
+            return 0;
+        }
+
+        return this.asyncOcclusionCuller.hasFailed() ? 2 : 1;
+    }
+
     public boolean needsUpdate() {
-        return this.needsUpdate;
+        // Embeddium: with async culling, keep updating until the cull thread's newest search has been taken
+        return this.needsUpdate || (this.asyncOcclusionCuller != null && this.asyncOcclusionCuller.hasPendingWork());
     }
 
     public ChunkBuilder getBuilder() {
@@ -585,6 +699,11 @@ public class RenderSectionManager {
     }
 
     public void destroy() {
+        if (this.asyncOcclusionCuller != null) {
+            // stop the cull thread first, it reads the sections that are deleted below
+            this.asyncOcclusionCuller.shutdown();
+        }
+
         this.builder.shutdown(); // stop all the workers, and cancel any tasks
 
         for (var result : this.collectChunkBuildResults()) {
@@ -803,7 +922,11 @@ public class RenderSectionManager {
             visibleRegions++;
         }
         list.add(String.format("Visible: %d sections (%d with geometry) in %d regions", visibleSections, geometrySections, visibleRegions));
-        list.add(String.format("Visibility pass: %.2f ms (avg %.2f ms)", this.lastVisibilityPassNanos / 1_000_000.0, this.averageVisibilityPassNanos / 1_000_000.0));
+        if (this.asyncOcclusionCuller != null) {
+            list.add(String.format("Visibility pass: %.2f ms (avg %.2f ms) async, replay %.2f ms", this.lastVisibilityPassNanos / 1_000_000.0, this.averageVisibilityPassNanos / 1_000_000.0, this.lastReplayNanos / 1_000_000.0));
+        } else {
+            list.add(String.format("Visibility pass: %.2f ms (avg %.2f ms)", this.lastVisibilityPassNanos / 1_000_000.0, this.averageVisibilityPassNanos / 1_000_000.0));
+        }
 
         list.add(String.format("Chunk Builder: Permits=%02d | Busy=%02d | Total=%02d",
                 this.builder.getScheduledJobCount(), this.builder.getBusyThreadCount(), this.builder.getTotalThreadCount())
