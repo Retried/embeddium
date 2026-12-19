@@ -15,8 +15,11 @@ public class OptionsScreenMixin extends Screen {
         super(title);
     }
 
-    @Inject(method = "lambda$init$4", at = @At("HEAD"))
+    // lambda$init$4 is the "Video Settings..." button handler in 1.19.2. It opens the vanilla screen itself, so the
+    // injection has to cancel it, otherwise vanilla replaces Embeddium's screen right away.
+    @Inject(method = "lambda$init$4", at = @At("HEAD"), cancellable = true)
     private void open(CallbackInfo ci) {
         this.minecraft.setScreen(new EmbeddiumVideoOptionsScreen(this));
+        ci.cancel();
     }
 }
