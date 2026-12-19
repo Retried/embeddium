@@ -104,13 +104,16 @@ Funkcje Rubidium Extra są w dwóch osobnych modach (MIT), bo Embeddium ma zosta
 
 Budowanie: najprościej z katalogu tego repo przez `.github/scripts/build-extra-mod.sh <katalog moda> <nazwa>` (tak jak robi to CI). Skrypt buduje jar tego Embeddium i wkłada go do `../sodium-options-api/dist` obok moda, bo publiczne Embeddium 0.3.18.1 dla 1.19.2 nie ma API opcji. Potem w kopii moda zostawia tylko cel 1.19.2 (pozostałe cele wymagają lokalnie budowanego Sodium Options API) i kopiuje gotowy jar do `extra-mods-1.19.2/`. Skrypt zmienia `settings.gradle.kts` w tej kopii, więc użyj osobnego klona.
 
+### Nvidium (osobny mod, tylko karty NVIDIA)
+
+[Retried/nvidium](https://github.com/Retried/nvidium/tree/claude/project-thread-xnorst) ma port Nvidium (LGPL-3.0) z gałęzi `sodium_0.5` na Forge 1.19.2 jako dodatek do tego Embeddium. Na kartach NVIDIA GTX 16xx / RTX (Turing i nowsze) rysuje teren przez mesh shadery, z cullingiem na GPU i dużym zasięgiem. Na innych kartach i przy paczce shaderów wyłącza się sam, a teren rysuje zwykły renderer Embeddium. Własne asynchroniczne BFS Nvidium zostało pominięte, bo to samo robi opcja Embeddium „Async Occlusion Culling”. Embeddium nie ostrzega już o „tainted” instancji z powodu mixinów Nvidium (`nvidium` jest na liście dozwolonych modów w `MixinTaintDetector`), bo jego haki (`ShaderModBridge.isNvidiumEnabled`) są przewidziane właśnie dla niego.
+
 ## Propozycje dalszych zmian
 
 Tu są tylko zmiany, które nie zostały jeszcze wprowadzone. Wszystkie pochodzą z forka [nvidium](https://github.com/Retried/nvidium), alternatywnego backendu renderowania terenu dla Sodium opartego na mesh shaderach NVIDIA (wymaga karty GTX 16xx / RTX, czyli Turing lub nowszej). Licencja **LGPL-3.0**, taka sama jak Embeddium, więc kod można przenosić z zachowaniem informacji o autorach. Najbliższa Embeddium 1.19.2 jest gałąź `sodium_0.5` (Fabric, Sodium 0.5, te same klasy co Embeddium 0.3). Nowsze gałęzie (Sodium 0.8–0.9, MC 26.x) różnią się zbyt mocno. Sam silnik Nvidium (`GL_NV_mesh_shader`) działa tylko na kartach NVIDIA, więc nie może zastąpić zwykłego renderera, ale część pomysłów da się wykorzystać na każdej karcie.
 
 | Trudność | Propozycja | Źródło w Nvidium | Uwagi |
 |---|---|---|---|
-| Trudna | Nvidium jako opcjonalny backend dla kart NVIDIA w Valhelsii: osobny mod, port gałęzi `sodium_0.5` z Fabric na Forge 1.19.2 i Embeddium. Embeddium ma już haki na Nvidium (`ShaderModBridge.isNvidiumEnabled`, wyłączanie sortowania przezroczystości). | cała gałąź `sodium_0.5` | Tylko karty NVIDIA Turing+. Nie działa z shaderami, ale shadery są i tak odłożone. |
 | Trudna | Bufory geometrii terenu na rzadkich buforach (`GL_ARB_sparse_buffer`) zamiast jednego dużego bufora z areną: mniejsza fragmentacja i rzadsze realokacje przy dużym dystansie. | `gl/buffers/PersistentSparseAddressableBuffer`, `util/SegmentedManager` | Rozszerzenie nie jest dostępne wszędzie (np. starsze Intele), więc trzeba zostawić obecną ścieżkę jako zapasową. |
 | Trudna | Occlusion culling na GPU: rasteryzacja prostopadłościanów sekcji do bufora głębi z poprzedniej klatki i rysowanie tylko widocznych (w Nvidium przez mesh shadery). Ogólna wersja przez compute shader i `glMultiDrawElementsIndirect` (GL 4.3). | `renderers/TemporalTerrainRasterizer`, `renderers/SectionRasterizer` | Duży projekt, który zmienia ścieżkę rysowania terenu. Największy możliwy zysk w gęstych bazach i miastach. |
 
