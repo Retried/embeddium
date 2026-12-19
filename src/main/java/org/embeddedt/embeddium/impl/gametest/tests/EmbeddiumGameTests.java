@@ -1,9 +1,12 @@
 package org.embeddedt.embeddium.impl.gametest.tests;
 
 import me.jellysquid.mods.sodium.client.render.chunk.compile.pipeline.BlockOcclusionCache;
+import me.jellysquid.mods.sodium.client.world.WorldSlice;
+import me.jellysquid.mods.sodium.client.world.cloned.ClonedChunkSectionCache;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.SectionPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -59,5 +62,36 @@ public class EmbeddiumGameTests {
         helper.setBlock(selfPos, fakeAirState);
         TestUtils.clientBarrier();
         helper.succeedWhen(airBlockModel::hasBeenCalled);
+    }
+
+    /**
+     * Rubidium-era mods (e.g. Connectedness) read biomes during meshing through WorldSlice#getBiomeAccess, looked up by
+     * reflection. It must exist and agree with the client level.
+     */
+    @GameTest
+    public static void testWorldSliceBiomeAccess(GameTestHelper helper) throws ReflectiveOperationException {
+        var method = Class.forName("me.jellysquid.mods.sodium.client.world.WorldSlice").getMethod("getBiomeAccess");
+        BlockPos pos = helper.absolutePos(new BlockPos(1, 1, 1));
+        helper.setBlock(new BlockPos(1, 0, 1), Blocks.STONE);
+        TestUtils.clientBarrier();
+        String mismatch = Minecraft.getInstance().submit(() -> {
+            var level = Minecraft.getInstance().level;
+            var context = WorldSlice.prepare(level, SectionPos.of(pos), new ClonedChunkSectionCache(level));
+            if (context == null) {
+                return "section was empty on the client";
+            }
+            var slice = new WorldSlice(level);
+            slice.copyData(context);
+            try {
+                var access = (net.minecraft.world.level.biome.BiomeManager) method.invoke(slice);
+                var expected = level.getBiome(pos);
+                var actual = access.getBiome(pos);
+                return expected.value() == actual.value() ? null : "slice " + actual + " vs level " + expected;
+            } catch (ReflectiveOperationException e) {
+                return e.toString();
+            }
+        }).join();
+        assertTrue(mismatch == null, "WorldSlice biome access mismatch: " + mismatch);
+        helper.succeed();
     }
 }
