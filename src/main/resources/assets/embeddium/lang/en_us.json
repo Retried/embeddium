@@ -3,6 +3,8 @@
   "embeddium.conflicting_mod_list": "[{2}]",
   "embeddium.search_bar_empty": "Search options...",
   "embeddium.options.chunk_fade_in.name": "Chunk Fade-In",
+  "embeddium.options.use_ray_occlusion_culling.name": "Use Line-of-Sight Culling",
+  "embeddium.options.use_ray_occlusion_culling.tooltip": "If enabled, the occlusion culling also checks whether a chunk can be seen along a straight line from the camera through the path that leads to it. Chunks which can only be reached by paths that turn sharply around corners (e.g. far down a tunnel and then up a shaft) are skipped, which reduces the number of rendered chunks at high render distances.",
   "embeddium.options.chunk_fade_in.tooltip": "Newly loaded chunks fade in out of the fog instead of popping in. Fast is a short linear fade, Fancy a longer, eased one.",
   "embeddium.options.added_by_mod_string": "Added by mod: %s",
   "embeddium.options.fullscreen.resolution.tooltip": "Controls the resolution of the game in fullscreen mode.",

@@ -278,6 +278,14 @@ public class RenderSection {
         return this.region;
     }
 
+    /**
+     * Embeddium: conservative bounding box (relative to the camera) of the part of this section which can be reached
+     * by straight lines of sight from the camera along the paths found by the occlusion culler during the current
+     * graph search. Indices: min x, min y, min z, max x, max y, max z. Only valid while {@link #getLastVisibleFrame()}
+     * matches the frame of the search. See {@link me.jellysquid.mods.sodium.client.render.chunk.occlusion.RayWindow}.
+     */
+    public final float[] rayWindow = new float[6];
+
     public void setLastVisibleFrame(int frame) {
         this.lastVisibleFrame = frame;
     }
