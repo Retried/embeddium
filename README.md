@@ -52,6 +52,9 @@ Inne:
 - `mods.toml` wymaga `minecraft [1.19.2]` i `forge [43.3.8,)`, więc zła wersja daje czytelny komunikat zamiast crasha.
 - Mixin kompatybilności z BrandonsCore wskazuje klasę po nazwie (`@Pseudo`), więc build nie potrzebuje już jara BrandonsCore dla 1.20.1 ani mavena covers1624.
 - CI: testy w grze i jar jako artefakt dla pull requestów.
+- Chmury nie są renderowane, gdy tekstura chmur z paczki zasobów jest całkiem przezroczysta (z Sodium `414849bf`, LGPL).
+- Optymalizacja renderowania cząsteczek wyłącza się sama, gdy inny mod modyfikuje mixinem `SingleQuadParticle`, żeby jego zmiany działały. Napisane od zera na podstawie samego opisu problemu z Sodium `0373cc60` (PolyForm). Wymuszenie: `-Dembeddium.forceFastParticles=true`.
+- Moduł paczek shaderów jest wyłączony: zakładka „Shader Packs...” (otwierająca Oculusa/Iris) nie pojawia się w ustawieniach wideo (`ENABLE_SHADER_PACK_BUTTON` w `EmbeddiumVideoOptionsScreen`). Wszystkie propozycje związane z shaderami są na liście odłożonych.
 - Nowa opcja „Use Smooth Entity Lighting” (Jakość w ustawieniach wideo, domyślnie wyłączona), przeniesiona z gałęzi Embeddium 1.16.5. Oświetlenie bytów i obrazów zmienia się płynnie przy przechodzeniu między blokami.
 - Test zgodności w CI (`compat-test`): testy w grze z modami z Valhelsii 5 (Create + Flywheel, Immersive Engineering, Supplementaries + Moonlight, Quark + AutoRegLib) w wersjach 1.19.2 Forge z Modrinth. Lokalnie: `./gradlew runGameTestCiClient -Pembeddium.compat_test`.
 - Wydania: wypchnięcie taga (np. `0.3.32`) buduje jar release bez sufiksu beta, uruchamia testy w grze i tworzy GitHub Release z jarem. Workflow można też uruchomić ręcznie dla istniejącego taga. Stary krok `publishMods` (publikacja na CurseForge/Modrinth oryginału) został usunięty.
@@ -64,7 +67,6 @@ Pominięte, bo poprawiany kod nie istnieje w 1.19.2: pozycje w vertex buffer wri
 
 | Trudność | Propozycja |
 |---|---|
-| Trudna | Port Oculusa 1.19.2 na wewnętrzne API Embeddium (Sodium 0.5), wzorowany na wsparciu Embeddium w Oculusie 1.6.15+ dla 1.20.1 (Oculus jest na LGPL-3.0). Bez tego Valhelsia z Embeddium nie ma shaderów. |
 | Trudna | Zamiennik Rubidium Extra dla Embeddium 1.19.2 (dynamiczne światło, FPS counter, zanikanie chunków itd.) albo warstwa zgodności. |
 | Trudna | Wybrane funkcje Embeddium 1.0 (1.21), np. nowe API opcji i uproszczony pipeline światła Forge. Wymagają dużego przepisania pod API Forge 1.19.2. |
 
@@ -72,18 +74,18 @@ Pominięte, bo poprawiany kod nie istnieje w 1.19.2: pozycje w vertex buffer wri
 
 **Ograniczenie licencyjne.** Sodium od wersji 0.6 jest na licencji PolyForm Shield 1.0.0, której nie da się łączyć z LGPL-3.0. Na gałęzi `1.20.1/stable-0.5` dotyczy to wszystkiego od 21.02.2025. Kod z tego okresu nie może trafić do tego forka. Można najwyżej przeczytać opis problemu i napisać rozwiązanie od zera, bez kopiowania kodu (clean-room). Kod sprzed zmiany licencji (LGPL) można przenosić normalnie.
 
+Sprawdzone i niepotrzebne (propozycje średnie):
+- Tekstury chmur o dowolnych wymiarach (`05010af9`): renderer chmur Embeddium już zawija współrzędne przez `floorMod` dla dowolnej szerokości i wysokości.
+- Wyładowywanie chunków bez opóźnienia (`496b3c85`): Embeddium 1.19.2 usuwa chunk z renderera od razu po pakiecie „forget chunk” i po `ClientLevel.unload`, więc nie ma tu opóźnienia.
+- Kolejność bitmaski cullingu bytów (`8cd9dc9e`): renderer modeli bytów w Embeddium 1.19.2 nie ma cullingu ścian przez bitmaskę, więc nie ma czego poprawiać.
+
+Sprawdzone i niepotrzebne: rozpoznawanie Prism Launchera (`704c31e8`) poprawia komunikat sprawdzania wersji LWJGL, którego Embeddium 1.19.2 nie ma, a Intel Xe (`4390faed`) dotyczy rozpoznawania kart po nazwie sterownika (`ig12icd` itd.). Embeddium rozpoznaje dostawcę po nazwie i identyfikatorze PCI (`0x8086`), więc karty Intel Xe już są wykrywane.
+
 Już sprawdzone: większość poprawek LGPL z Sodium 0.5.x Embeddium 1.19.2 ma we własnej wersji (przestawianie quadów wody, granice tablic kolorów biomów, eliminacja ukrytych ścian, frustum culling poza wysokością świata, obsługa efektów wymiaru dla chmur). Poprawka chmur w trybie Fabulous dotyczy tylko 1.20.5+.
 
 | Trudność | Propozycja | Źródło w Sodium | Licencja |
 |---|---|---|---|
-| Łatwa | Rozpoznawanie Prism Launchera po `minecraft.launcher.brand` w ostrzeżeniach o sterownikach | `704c31e8` | LGPL |
-| Łatwa | Dodać Intel Xe do listy dostawców przy wczesnych sprawdzeniach sterowników | `4390faed` | LGPL |
-| Średnia | Obsługa tekstur chmur o wymiarach innych niż potęga dwójki (paczki zasobów z niestandardowymi chmurami) | `05010af9` | LGPL |
-| Średnia | Pomijanie renderowania chmur, gdy tekstura jest całkiem pusta | `414849bf` | LGPL |
-| Średnia | Wykrywanie kart przez D3DKMT na Windows zamiast OSHI (szybciej i dokładniej) | `87f165a5`, `7d14b23b` | LGPL |
-| Średnia | Wyładowywanie chunków klienta bez opóźnienia | `496b3c85` | PolyForm, tylko clean-room |
-| Średnia | Poprawna kolejność bitmaski cullingu przy renderowaniu bytów | `8cd9dc9e` | PolyForm, tylko clean-room |
-| Średnia | Pomijanie optymalizacji cząsteczek dla niekompatybilnych modów | `0373cc60` | PolyForm, tylko clean-room |
+| Trudna | Wykrywanie kart przez D3DKMT na Windows zamiast OSHI (szybciej i dokładniej). Ok. 1200 linii natywnych wywołań Windows; nie da się tego przetestować w CI na Linuksie, więc przeniesione do trudnych | `87f165a5`, `7d14b23b` | LGPL |
 | Trudna | Occlusion culling sekcji oparty na kątach patrzenia (mniej renderowanych chunków) | `fd6bfc67` | PolyForm, tylko clean-room |
 | Trudna | Nieprzechowywanie światła otoczenia w cache światła ścian | `e23db9e2` | PolyForm, tylko clean-room |
 | Trudna | Sprzętowe kopiowanie przy blitach render targetów | `27d96446` | PolyForm, tylko clean-room |
@@ -103,6 +105,18 @@ Razem odpowiadają one za funkcje Rubidium Extra, którego Valhelsia 5 używa, a
 | Średnia | Wersja SodiumDynamicLights dla 1.19.2 Forge: dynamiczne światło od pochodni w ręce, płonących bytów, TNT itd. Mixiny do Sodium celują w `me.jellysquid...LightDataAccess` i `FlatLightPipeline`, które Embeddium 0.3 na 1.19.2 ma pod tymi samymi nazwami. Do zrobienia jak wyżej: nowy cel `1.19.2-forge` i różnice API świata. | SodiumDynamicLights | MIT |
 | Średnia | Strony ustawień obu modów przez wbudowane API Embeddium (`OptionGUIConstructionEvent`) zamiast osobnego Sodium Options API, którego nie ma w repo i które trzeba budować lokalnie. Wtedy na 1.19.2 nie jest potrzebna żadna dodatkowa biblioteka. | SodiumExtras, SodiumDynamicLights | MIT |
 | Średnia | Testy w CI (`compat-test`) rozszerzone o te dwa mody, żeby wyłapać konflikty mixinów z Embeddium. | to repo | — |
+
+### Odłożone na później: shadery
+
+Na razie nie robimy nic, co dotyczy paczek shaderów. Wrócimy do tego później.
+
+| Trudność | Propozycja | Uwagi |
+|---|---|---|
+| Trudna | Port Oculusa 1.19.2 na wewnętrzne API Embeddium (Sodium 0.5), wzorowany na wsparciu Embeddium w Oculusie 1.6.15+ dla 1.20.1. | Oculus jest na LGPL-3.0. Bez tego Valhelsia z Embeddium nie ma shaderów. |
+| Łatwa | Włączyć z powrotem zakładkę „Shader Packs...” (`ENABLE_SHADER_PACK_BUTTON = true`), gdy będzie zgodny Oculus. | Zależy od punktu wyżej. |
+| Średnia | Dopasować zakres wersji Oculusa w `mods.toml` (dziś `(1.6.15,)`) do sportowanego Oculusa. | Zależy od portu. |
+| Średnia | Dodać Oculusa i paczkę shaderów z Valhelsii (Complementary) do testu `compat-test`. | Zależy od portu. |
+| Łatwa | Sprawdzić optymalizację render passów z aktywnymi shaderami (dziś jest wtedy wyłączona przez `ShaderModBridge`). | Zależy od portu. |
 
 ---
 

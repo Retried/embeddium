@@ -56,6 +56,12 @@ import java.util.stream.Stream;
 public class EmbeddiumVideoOptionsScreen extends Screen {
     private static final ResourceLocation LOGO_LOCATION = new ResourceLocation(SodiumClientMod.MODID, "textures/embeddium/gui/logo_transparent.png");
     private static final int LOGO_SIZE = 256;
+    /**
+     * Shader pack integration (the "Shader Packs..." tab that opens Oculus/Iris) is switched off in this fork:
+     * no Oculus build for 1.19.2 works with Embeddium, so the tab could only ever lead to a broken screen.
+     * See the postponed list in the README.
+     */
+    private static final boolean ENABLE_SHADER_PACK_BUTTON = false;
 
     private static final AtomicReference<Component> tabFrameSelectedTab = new AtomicReference<>(null);
     private final AtomicReference<Integer> tabFrameScrollBarOffset = new AtomicReference<>(0);
@@ -251,7 +257,7 @@ public class EmbeddiumVideoOptionsScreen extends Screen {
     }
 
     private void createShaderPackButton(Multimap<String, Tab<?>> tabs) {
-        if(this.searchTextModel.getOptionPredicate().test(null) && ShaderModBridge.isShaderModPresent()) {
+        if(ENABLE_SHADER_PACK_BUTTON && this.searchTextModel.getOptionPredicate().test(null) && ShaderModBridge.isShaderModPresent()) {
             String shaderModId = Stream.of("oculus", "iris").filter(PlatformUtil::modPresent).findFirst().orElse("iris");
             tabs.put(shaderModId, Tab.createBuilder()
                     .setTitle(Component.translatable("options.iris.shaderPackSelection"))

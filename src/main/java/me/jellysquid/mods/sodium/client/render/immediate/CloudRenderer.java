@@ -101,7 +101,8 @@ public class CloudRenderer {
     }
 
     public void render(@Nullable ClientLevel world, LocalPlayer player, PoseStack matrices, Matrix4f projectionMatrix, float ticks, float tickDelta, double cameraX, double cameraY, double cameraZ) {
-        if (world == null) {
+        // Skip all cloud work if the resource pack's cloud texture has no visible cells
+        if (world == null || this.edges == null || this.edges.isBlank) {
             return;
         }
 
@@ -431,6 +432,7 @@ public class CloudRenderer {
         private final byte[] edges;
         private final int[] colors;
         private final int width, height;
+        private boolean isBlank = true;
 
         public CloudEdges(NativeImage texture) {
             int width = texture.getWidth();
@@ -452,6 +454,7 @@ public class CloudRenderer {
                     int edges = 0;
 
                     if (isOpaqueCell(cell)) {
+                        this.isBlank = false;
                         edges |= DIR_NEG_Y | DIR_POS_Y;
 
                         int negX = texture.getPixelRGBA(wrap(x - 1, width), wrap(z, height));

@@ -5,7 +5,6 @@ name: compat-test
 
 on:
   push:
-  pull_request:
   workflow_dispatch:
     inputs:
       extras_ref:
@@ -18,6 +17,7 @@ on:
 jobs:
   compat-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - name: Checkout sources
         uses: actions/checkout@v4
@@ -60,14 +60,19 @@ jobs:
       - name: Run game tests with Valhelsia mods
         uses: coactions/setup-xvfb@v1
         with:
-          run: ./gradlew runGameTestCiClient -Pembeddium.compat_test
+          run: bash -c "set -o pipefail; timeout --signal=KILL 20m ./gradlew runGameTestCiClient -Pembeddium.compat_test 2>&1 | tee gradle-output.log"
       - name: Report errors
         if: ${{ failure() }}
         run: |
           for f in run/crash-reports/*.txt; do
             [ -f "$f" ] && echo "::error title=Crash report::$(head -n 60 "$f" | sed ':a;N;$!ba;s/\n/%0A/g')"
           done
+          if [ -f gradle-output.log ]; then
+            echo "::error title=Gradle output (errors)::$(grep -E 'FAILURE|What went wrong|Could not|error|Exception|> ' gradle-output.log | grep -v 'Downloading' | head -n 40 | cut -c1-300 | sed ':a;N;$!ba;s/\n/%0A/g')"
+            echo "::error title=Gradle output (last lines)::$(grep -v 'Downloading' gradle-output.log | tail -n 40 | cut -c1-300 | sed ':a;N;$!ba;s/\n/%0A/g')"
+          fi
           if [ -f run/logs/latest.log ]; then
+            echo "::error title=latest.log (last lines)::$(tail -n 50 run/logs/latest.log | cut -c1-300 | sed ':a;N;$!ba;s/\n/%0A/g')"
             echo "::warning title=latest.log errors::$(grep -E 'ERROR|Exception|Caused by|Mixin' run/logs/latest.log | head -n 60 | sed ':a;N;$!ba;s/\n/%0A/g')"
           fi
           true

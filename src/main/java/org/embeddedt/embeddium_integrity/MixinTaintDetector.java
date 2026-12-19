@@ -96,6 +96,33 @@ public class MixinTaintDetector implements IExtension {
         ENFORCE_LEVEL = propertyLevel;
     }
 
+    /**
+     * {@return the names of mixin classes from other mods (not Embeddium) that target the given class, or an empty
+     * list if the class is not known to Mixin or the information cannot be read}
+     * @param className the binary name of the target class, e.g. {@code net.minecraft.client.particle.SingleQuadParticle}
+     */
+    public static List<String> getForeignMixinsTargeting(String className) {
+        ClassInfo info = ClassInfo.fromCache(className.replace('.', '/'));
+        if(info == null) {
+            return List.of();
+        }
+        List<String> result = new ArrayList<>();
+        for(IMixinInfo mixin : getPotentialMixinsForClass(info)) {
+            String pkg = mixin.getConfig().getMixinPackage();
+            boolean ours = false;
+            for(String prefix : TARGET_PREFIXES) {
+                if(pkg.startsWith(prefix)) {
+                    ours = true;
+                    break;
+                }
+            }
+            if(!ours) {
+                result.add(mixin.getClassName());
+            }
+        }
+        return result;
+    }
+
     public static Collection<String> getTaintingMods() {
         return Collections.unmodifiableCollection(TAINTING_MODS);
     }
