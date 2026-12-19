@@ -171,7 +171,7 @@ dependencies {
     // Compatibility test with key mods from Valhelsia 5 (enable with -Pembeddium.compat_test)
     if (rootProject.hasProperty("embeddium.compat_test")) {
         listOf(
-            "maven.modrinth:create:1.19.2-0.5.1.i",
+            "maven.modrinth:create:1.19.2-0.5.1.f",
             "maven.modrinth:flywheel:0.6.8.a",
             "maven.modrinth:immersiveengineering:1.19.2-9.2.4-170",
             "maven.modrinth:supplementaries:1.19.2-2.4.20",
