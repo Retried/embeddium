@@ -53,6 +53,7 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
@@ -177,7 +178,9 @@ public class TestRegistry {
                 if(LATCH.tryAcquire()) {
                     // Liftoff
                     Collection<GameTestInfo> collection = GameTestRunner.runTestBatches(
-                            List.of(new GameTestBatch("Embeddium", GameTestRegistry.getAllTestFunctions(), l -> {}, l -> {})),
+                            // Only our own tests: other mods (e.g. Create) ship game tests of their own logic, which are
+                            // not about rendering and fail on their own in the compat test
+                            List.of(new GameTestBatch("Embeddium", List.copyOf(EMBEDDIUM_TEST_FUNCTIONS), l -> {}, l -> {})),
                             new BlockPos(0, -60, 0),
                             Rotation.NONE,
                             event.getServer().overworld(),
@@ -229,6 +232,8 @@ public class TestRegistry {
         }
     }
 
+    private static final List<TestFunction> EMBEDDIUM_TEST_FUNCTIONS = new ArrayList<>();
+
     /**
      * Bootstrap the game tests, with our injected empty structure template from above.
      */
@@ -240,7 +245,7 @@ public class TestRegistry {
         for(Method m : EmbeddiumGameTests.class.getDeclaredMethods()) {
             GameTest gametest = m.getAnnotation(GameTest.class);
             if(gametest != null) {
-                functions.add(new TestFunction(
+                TestFunction function = new TestFunction(
                     gametest.batch(),
                     m.getName(),
                     EMPTY_TEMPLATE_STR,
@@ -251,7 +256,9 @@ public class TestRegistry {
                     gametest.requiredSuccesses(),
                     gametest.attempts(),
                     helper -> testRunner(helper, m)
-                ));
+                );
+                functions.add(function);
+                EMBEDDIUM_TEST_FUNCTIONS.add(function);
             }
         }
     }

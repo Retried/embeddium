@@ -24,6 +24,8 @@ Cel: przenieść do 1.19.2 najnowsze poprawki z gałęzi Embeddium dla 1.21 oraz
 2. Wrzuć go do folderu `mods`. Jeśli w paczce jest Rubidium, usuń go, bo Embeddium go zastępuje.
 3. Usuń też **Oculus** i **Rubidium Extra** (patrz niżej).
 
+4. **EntityCulling** zostaw jako osobny mod (wersja 1.19.2 Forge jest w forku [Retried/EntityCulling](https://github.com/Retried/EntityCulling)). Jego kod jest na licencji „tr7zw Protective License” z zakazem użycia komercyjnego, której nie da się połączyć z LGPL-3.0, więc nie jest wbudowany w Embeddium.
+
 ### Znane ograniczenia w Valhelsii 5
 
 Valhelsia 5 zawiera Rubidium, Rubidium Extra i Oculus (z paczkami shaderów). Embeddium 0.3 bazuje na Sodium 0.5, a Rubidium 0.6 na Sodium 0.4, więc mody pisane pod wnętrze Rubidium nie działają z Embeddium:
@@ -56,7 +58,7 @@ Inne:
 - Optymalizacja renderowania cząsteczek wyłącza się sama, gdy inny mod modyfikuje mixinem `SingleQuadParticle`, żeby jego zmiany działały. Napisane od zera na podstawie samego opisu problemu z Sodium `0373cc60` (PolyForm). Wymuszenie: `-Dembeddium.forceFastParticles=true`.
 - Moduł paczek shaderów jest wyłączony: zakładka „Shader Packs...” (otwierająca Oculusa/Iris) nie pojawia się w ustawieniach wideo (`ENABLE_SHADER_PACK_BUTTON` w `EmbeddiumVideoOptionsScreen`). Wszystkie propozycje związane z shaderami są na liście odłożonych.
 - Nowa opcja „Use Smooth Entity Lighting” (Jakość w ustawieniach wideo, domyślnie wyłączona), przeniesiona z gałęzi Embeddium 1.16.5. Oświetlenie bytów i obrazów zmienia się płynnie przy przechodzeniu między blokami.
-- Test zgodności w CI (`compat-test`): testy w grze z modami z Valhelsii 5 (Create + Flywheel, Immersive Engineering, Supplementaries + Moonlight, Quark + AutoRegLib) w wersjach 1.19.2 Forge z Modrinth. Lokalnie: `./gradlew runGameTestCiClient -Pembeddium.compat_test`.
+- Test zgodności w CI (`compat-test`): testy w grze z modami z Valhelsii 5 (Create 0.5.1.f + Flywheel 0.6.8.a, Immersive Engineering, Supplementaries + Moonlight, Quark + AutoRegLib) w wersjach 1.19.2 Forge z Modrinth. Lokalnie: `./gradlew runGameTestCiClient -Pembeddium.compat_test`.
 - Wydania: wypchnięcie taga (np. `0.3.32`) buduje jar release bez sufiksu beta, uruchamia testy w grze i tworzy GitHub Release z jarem. Workflow można też uruchomić ręcznie dla istniejącego taga. Stary krok `publishMods` (publikacja na CurseForge/Modrinth oryginału) został usunięty.
 
 Pominięte, bo poprawiany kod nie istnieje w 1.19.2: pozycje w vertex buffer writerze (API `BufferBuilder` z 1.21), flush chunk vertex consumerów i culling bytów na smyczy.
@@ -105,6 +107,22 @@ Razem odpowiadają one za funkcje Rubidium Extra, którego Valhelsia 5 używa, a
 | Średnia | Wersja SodiumDynamicLights dla 1.19.2 Forge: dynamiczne światło od pochodni w ręce, płonących bytów, TNT itd. Mixiny do Sodium celują w `me.jellysquid...LightDataAccess` i `FlatLightPipeline`, które Embeddium 0.3 na 1.19.2 ma pod tymi samymi nazwami. Do zrobienia jak wyżej: nowy cel `1.19.2-forge` i różnice API świata. | SodiumDynamicLights | MIT |
 | Średnia | Strony ustawień obu modów przez wbudowane API Embeddium (`OptionGUIConstructionEvent`) zamiast osobnego Sodium Options API, którego nie ma w repo i które trzeba budować lokalnie. Wtedy na 1.19.2 nie jest potrzebna żadna dodatkowa biblioteka. | SodiumExtras, SodiumDynamicLights | MIT |
 | Średnia | Testy w CI (`compat-test`) rozszerzone o te dwa mody, żeby wyłapać konflikty mixinów z Embeddium. | to repo | — |
+
+### Z Nvidium
+
+Przejrzany fork [nvidium](https://github.com/Retried/nvidium), alternatywny backend renderowania terenu dla Sodium oparty na mesh shaderach NVIDIA (wymaga karty GTX 16xx / RTX, czyli Turing lub nowszej). Licencja **LGPL-3.0**, taka sama jak Embeddium, więc kod można przenosić z zachowaniem informacji o autorach. Najbliższa Embeddium 1.19.2 jest gałąź `sodium_0.5` (Fabric, Sodium 0.5, te same klasy co Embeddium 0.3). Nowsze gałęzie (Sodium 0.8–0.9, MC 26.x) różnią się zbyt mocno.
+
+Sam silnik Nvidium (mesh shadery, `GL_NV_mesh_shader`) działa tylko na kartach NVIDIA, więc nie może zastąpić zwykłego renderera. Poniżej pomysły, z których część da się wykorzystać na każdej karcie.
+
+| Trudność | Propozycja | Źródło w Nvidium | Uwagi |
+|---|---|---|---|
+| Łatwa | Więcej statystyk w F3: czas przejścia BFS widoczności, liczba widocznych sekcji, zajęta pamięć GPU na geometrię terenu. Ułatwia diagnozowanie spadków FPS w dużych paczkach. | `config/StatisticsLoggingLevel`, `NvidiumWorldRenderer` | Embeddium ma już własne linie F3 (`RenderSectionManager.getDebugStrings`), wystarczy je rozszerzyć. |
+| Trudna | Asynchroniczny occlusion culling: przejście BFS po sekcjach na osobnym wątku zamiast na wątku renderu. Daje więcej FPS przy dużym dystansie renderowania. | `managers/AsyncOcclusionTracker` (≈240 linii, na klasach Sodium 0.5: `OcclusionCuller`, `RenderSection`) | Widoczność jest wtedy o klatkę opóźniona, co może dawać krótkie „dziury” przy szybkim obrocie kamery. Wymaga starannej synchronizacji z kolejką przebudowy chunków. |
+| Trudna | Nvidium jako opcjonalny backend dla kart NVIDIA w Valhelsii: osobny mod, port gałęzi `sodium_0.5` z Fabric na Forge 1.19.2 i Embeddium. Embeddium ma już haki na Nvidium (`ShaderModBridge.isNvidiumEnabled`, wyłączanie sortowania przezroczystości). | cała gałąź `sodium_0.5` | Tylko karty NVIDIA Turing+. Nie działa z shaderami, ale shadery są i tak odłożone. |
+| Trudna | Bufory geometrii terenu na rzadkich buforach (`GL_ARB_sparse_buffer`) zamiast jednego dużego bufora z areną: mniejsza fragmentacja i rzadsze realokacje przy dużym dystansie. | `gl/buffers/PersistentSparseAddressableBuffer`, `util/SegmentedManager` | Rozszerzenie nie jest dostępne wszędzie (np. starsze Intele), więc trzeba zostawić obecną ścieżkę jako zapasową. |
+| Trudna | Occlusion culling na GPU: rasteryzacja prostopadłościanów sekcji do bufora głębi z poprzedniej klatki i rysowanie tylko widocznych (w Nvidium przez mesh shadery). Ogólna wersja przez compute shader i `glMultiDrawElementsIndirect` (GL 4.3). | `renderers/TemporalTerrainRasterizer`, `renderers/SectionRasterizer` | Duży projekt, który zmienia ścieżkę rysowania terenu. Największy możliwy zysk w gęstych bazach i miastach. |
+
+Sprawdzone i niepotrzebne: strumieniowe wysyłanie danych przez trwale zmapowany bufor z fence'ami (`UploadingBufferStream`) Embeddium już ma (`MappedStagingBuffer`). Kompaktowy format wierzchołków (`NvidiumCompactChunkVertex`) też ma już własny.
 
 ### Odłożone na później: shadery
 

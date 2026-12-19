@@ -169,15 +169,21 @@ dependencies {
     "runtimeOnlyNonPublishable"(fg.deobf("curse.maven:modernfix-790626:5288170"))
 
     // Compatibility test with key mods from Valhelsia 5 (enable with -Pembeddium.compat_test)
+    // Pinned by Modrinth version id: a version number alone can resolve to a build
+    // for another Minecraft version or loader (Flywheel 0.6.8.a resolved to 1.18.2).
     if (rootProject.hasProperty("embeddium.compat_test")) {
         listOf(
-            "maven.modrinth:create:1.19.2-0.5.1.i",
-            "maven.modrinth:flywheel:0.6.8.a",
-            "maven.modrinth:immersiveengineering:1.19.2-9.2.4-170",
-            "maven.modrinth:supplementaries:1.19.2-2.4.20",
-            "maven.modrinth:moonlight:1.19.2-2.3.7",
-            "maven.modrinth:quark:1.19.2-3.4-418",
-            "maven.modrinth:autoreglib:1.8.2-55",
+            // Create bundles Flywheel (and Registrate) with jar-in-jar, but the nested jars use SRG names and are
+            // not remapped for the dev environment, so Flywheel is added explicitly (the mod with the same id wins).
+            // Registrate is a plain library: adding it again clashes with the nested copy, so it is left out.
+            // Newer Create builds (0.5.1.c+) need Flywheel 0.6.9+, which only exists inside the Create jar.
+            "maven.modrinth:create:4awoSQJV", // 1.19.2-0.5.1.a
+            "maven.modrinth:flywheel:wvGHsmul", // 0.6.8.a for 1.19.2
+            "maven.modrinth:immersiveengineering:VzTXQKEm", // 1.19.2-9.2.4-170
+            "maven.modrinth:supplementaries:UQu29fD5", // 1.19.2-2.4.20 (Forge)
+            "maven.modrinth:moonlight:4R7I44b3", // 1.19.2-2.3.7 (Forge)
+            "maven.modrinth:quark:8po5DGR8", // 1.19.2-3.4-418
+            "maven.modrinth:autoreglib:pwEa2yJ2", // 1.8.2-55
         ).forEach { "runtimeOnlyNonPublishable"(fg.deobf(it)) }
     }
 
