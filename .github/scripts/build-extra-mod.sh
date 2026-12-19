@@ -5,7 +5,8 @@
 # Those projects build every Minecraft version at once and some targets need a library that is only built locally
 # (Sodium Options API), so the copy built here keeps only the 1.19.2 Forge target and the target the sources are
 # written for, without that library. Nothing is committed back.
-set -euo pipefail
+set -uo pipefail
+set -e
 
 src="$1"
 name="$2"
@@ -30,7 +31,13 @@ PY
 sed -i -E 's/^deps\.(compile_mods|dev_mods_client)=.*local:.*/deps.\1=/' "versions/$vcs/gradle.properties"
 
 chmod +x gradlew
-./gradlew ":$target:build" --no-daemon -Pdev.mods=false
+log="$(mktemp)"
+if ! ./gradlew ":$target:build" --no-daemon -Pdev.mods=false 2>&1 | tee "$log"; then
+  # Actions logs are hard to reach from outside: put the reason into an annotation too
+  reason=$( (grep -E -A12 'What went wrong' "$log"; grep -E 'error:' "$log") | head -n 40 | cut -c1-300 | sed ':a;N;$!ba;s/\n/%0A/g')
+  echo "::error title=Building $name failed::$reason"
+  exit 1
+fi
 
 mkdir -p "$out"
 jar="$(ls "versions/$target/build/libs/"*.jar | grep -v -- '-sources.jar' | head -n 1)"
