@@ -18,6 +18,7 @@ import net.minecraft.world.level.ColorResolver;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -81,6 +82,9 @@ public class WorldSlice implements BlockAndTintGetter, BiomeColorView, RenderAtt
 
     // The accessor used for fetching biome data from the slice
     private final BiomeSlice biomeSlice;
+
+    // Rubidium-era API (Sodium 0.4 WorldSlice#getBiomeAccess), see getBiomeAccess()
+    private final BiomeManager biomeAccess;
 
     // The biome blend cache
     private final BiomeColorCache biomeColors;
@@ -159,6 +163,7 @@ public class WorldSlice implements BlockAndTintGetter, BiomeColorView, RenderAtt
 
         this.biomeSlice = new BiomeSlice();
         this.biomeColors = new BiomeColorCache(this.biomeSlice, Minecraft.getInstance().options.biomeBlendRadius().get());
+        this.biomeAccess = new SliceBiomeManager(this.biomeSlice);
 
         for (BlockState[] blockArray : this.blockArrays) {
             Arrays.fill(blockArray, EMPTY_BLOCK_STATE);
@@ -404,5 +409,32 @@ public class WorldSlice implements BlockAndTintGetter, BiomeColorView, RenderAtt
 
     private boolean isInside(int relX, int relY, int relZ) {
         return relX >= 0 && relX < BLOCK_ARRAY_LENGTH && relZ >= 0 && relZ < BLOCK_ARRAY_LENGTH && relY >= 0 && relY < BLOCK_ARRAY_LENGTH;
+    }
+
+    /**
+     * Sodium 0.4 / Rubidium exposed this method, and some mods still look it up by reflection to read biomes while a
+     * chunk is being meshed (e.g. Connectedness, the Forge port of Continuity, for biome-restricted connected textures).
+     * Without it they fall back to a path that returns no biome at all for a {@link WorldSlice}.
+     *
+     * @return a biome manager which answers {@link BiomeManager#getBiome(BlockPos)} from this slice's copied biome data
+     */
+    public BiomeManager getBiomeAccess() {
+        return this.biomeAccess;
+    }
+
+    private static final class SliceBiomeManager extends BiomeManager {
+        private final BiomeSlice slice;
+
+        private SliceBiomeManager(BiomeSlice slice) {
+            // Quart (noise) lookups land on the corner block of the cell, which is good enough for callers that ask
+            // for noise biomes; block lookups go through the slice's own Voronoi sampling below.
+            super((x, y, z) -> slice.getBiome(x << 2, y << 2, z << 2), 0L);
+            this.slice = slice;
+        }
+
+        @Override
+        public Holder<Biome> getBiome(BlockPos pos) {
+            return this.slice.getBiome(pos.getX(), pos.getY(), pos.getZ());
+        }
     }
 }
