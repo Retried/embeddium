@@ -69,6 +69,8 @@ public class SodiumGameOptions {
 
         public boolean enableVignette = true;
 
+        public ChunkFadeInQuality chunkFadeInQuality = ChunkFadeInQuality.OFF;
+
         public boolean useQuadNormalsForShading = false;
         public boolean useSmoothEntityLighting = false;
     }
@@ -98,6 +100,44 @@ public class SodiumGameOptions {
 
         public boolean isFancy(GraphicsStatus graphicsMode) {
             return (this == FANCY) || (this == DEFAULT && (graphicsMode == GraphicsStatus.FANCY || graphicsMode == GraphicsStatus.FABULOUS));
+        }
+    }
+
+    /**
+     * Embeddium: newly loaded chunks fade in out of the fog (Rubidium Extra's "Chunk Fade In Quality").
+     */
+    public enum ChunkFadeInQuality implements TextProvider {
+        OFF("options.off", 0L),
+        FAST("options.clouds.fast", 300_000_000L),
+        FANCY("options.clouds.fancy", 750_000_000L);
+
+        private final Component name;
+        private final long durationNanos;
+
+        ChunkFadeInQuality(String name, long durationNanos) {
+            this.name = Component.translatable(name);
+            this.durationNanos = durationNanos;
+        }
+
+        @Override
+        public Component getLocalizedName() {
+            return this.name;
+        }
+
+        public boolean isEnabled() {
+            return this != OFF;
+        }
+
+        /**
+         * How far the fade has come (0 to 1) after the given time: linear for FAST, eased for FANCY.
+         */
+        public float progress(long elapsedNanos) {
+            if (elapsedNanos >= this.durationNanos) {
+                return 1.0f;
+            }
+
+            float t = Math.max(0.0f, (float) elapsedNanos / (float) this.durationNanos);
+            return this == FANCY ? t * t * (3.0f - 2.0f * t) : t;
         }
     }
 

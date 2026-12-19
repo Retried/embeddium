@@ -9,6 +9,10 @@ in float v_FragDistance; // The fragment's distance from the camera
 in float v_MaterialMipBias;
 in float v_MaterialAlphaCutoff;
 
+#ifdef USE_CHUNK_FADE_IN
+in float v_ChunkFade; // Embeddium: how far the section has faded in (0 to 1)
+#endif
+
 uniform sampler2D u_BlockTex; // The block texture
 
 uniform vec4 u_FogColor; // The color of the shader fog
@@ -38,4 +42,9 @@ void main() {
 #endif
 
     fragColor = _linearFog(diffuseColor, v_FragDistance, u_FogColor, u_FogStart, u_FogEnd);
+
+#ifdef USE_CHUNK_FADE_IN
+    // Embeddium: a newly loaded section comes out of the fog color
+    fragColor.rgb = mix(u_FogColor.rgb, fragColor.rgb, v_ChunkFade);
+#endif
 }
