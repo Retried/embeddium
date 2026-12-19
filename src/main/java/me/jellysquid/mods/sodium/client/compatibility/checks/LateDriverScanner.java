@@ -1,6 +1,9 @@
 package me.jellysquid.mods.sodium.client.compatibility.checks;
 
+import me.jellysquid.mods.sodium.client.compatibility.environment.probe.GraphicsAdapterProbe;
+import me.jellysquid.mods.sodium.client.compatibility.environment.probe.GraphicsAdapterVendor;
 import me.jellysquid.mods.sodium.client.compatibility.workarounds.nvidia.NvidiaDriverVersion;
+import me.jellysquid.mods.sodium.client.platform.windows.api.d3dkmt.D3DKMT;
 import me.jellysquid.mods.sodium.client.gui.console.Console;
 import me.jellysquid.mods.sodium.client.gui.console.message.MessageLevel;
 import net.minecraft.Util;
@@ -73,17 +76,32 @@ public class LateDriverScanner {
             return true;
         }
 
+        // Prefer the version of the OpenGL driver file found through D3DKMT, since it does not depend on the
+        // format of the OpenGL version string.
+        for (var adapter : GraphicsAdapterProbe.getAdapters()) {
+            if (adapter instanceof D3DKMT.WDDMAdapterInfo wddmAdapter && wddmAdapter.vendor() == GraphicsAdapterVendor.NVIDIA
+                    && wddmAdapter.openglIcdVersion() != null) {
+                if (isBrokenNvidiaDriver(NvidiaDriverVersion.parse(wddmAdapter.openglIcdVersion()))) {
+                    return false;
+                }
+            }
+        }
+
         var version = NvidiaDriverVersion.tryParse(driver);
 
         if (version != null) {
-            return !version.isWithinRange(
-                    new NvidiaDriverVersion(526, 47), // Broken in 526.47
-                    new NvidiaDriverVersion(536, 23) // Fixed in 536.23
-            );
+            return !isBrokenNvidiaDriver(version);
         }
 
         // If we couldn't determine the version, then it's supported either way.
         return true;
+    }
+
+    private static boolean isBrokenNvidiaDriver(NvidiaDriverVersion version) {
+        return version.isWithinRange(
+                new NvidiaDriverVersion(526, 47), // Broken in 526.47
+                new NvidiaDriverVersion(536, 23) // Fixed in 536.23
+        );
     }
 
     // https://github.com/CaffeineMC/sodium-fabric/issues/1916
