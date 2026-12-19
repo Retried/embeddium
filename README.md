@@ -12,8 +12,8 @@
 |---|---|
 | Minecraft | 1.19.2 |
 | Forge | 43.3.8 (wersja używana przez Valhelsię 5.3.0) |
-| Wersja moda | 0.3.32 |
-| Gałąź | `19.2/valhelsia` (bazuje na `19.2/modernized` z Embeddium 0.3.31) |
+| Wersja moda | 0.3.33 |
+| Gałąź | `19.2/modernized` (zmiany na bazie Embeddium 0.3.31 dla 1.19.2) |
 | Licencja | LGPL-3.0, tak jak oryginał |
 
 Cel: przenieść do 1.19.2 najnowsze poprawki z gałęzi Embeddium dla 1.21 oraz bezpieczne poprawki z Sodium, bez psucia kompatybilności z modami z Valhelsii.
@@ -56,7 +56,9 @@ Napisane od zera na podstawie samego opisu zmian z Sodium 0.6 (kod Sodium jest t
 - Dokładniejszy kompaktowy format wierzchołków przy tym samym rozmiarze 20 bajtów: pozycje mają 20 bitów na oś zamiast 16 (1/32768 bloku zamiast 1/2048), a współrzędne tekstur 17 bitów zamiast 15. Usuwa szczeliny i migotanie drobnych elementów modeli oraz przenikanie tekstur przy bardzo dużych atlasach bloków, typowych dla dużych paczek. Bity pochodzą ze współrzędnych mapy światła, które potrzebują tylko 8 bitów. Pozycje są teraz zaokrąglane zamiast obcinane i ograniczane do zakresu zamiast przewijania.
 
 Inne:
-- Build pod Forge 43.3.8, wersja 0.3.32.
+- Build pod Forge 43.3.8, wersja 0.3.33.
+- Poprawka crasha przy budowaniu chunków (0.3.33): na 1.19.2 nie ma obsługi Fabric Rendering API, a Embeddium mimo to próbował renderować modele FRAPI, gdy w paczce były klasy Indigo (w Valhelsii np. przy szybach). Takie modele idą teraz zwykłą ścieżką.
+- Poprawka przycisku „Video Settings...” (0.3.33): po ekranie ustawień Embeddium nie otwiera się już od razu ekran vanilla.
 - `mods.toml` wymaga `minecraft [1.19.2]` i `forge [43.3.8,)`, więc zła wersja daje czytelny komunikat zamiast crasha.
 - Mixin kompatybilności z BrandonsCore wskazuje klasę po nazwie (`@Pseudo`), więc build nie potrzebuje już jara BrandonsCore dla 1.20.1 ani mavena covers1624.
 - CI: testy w grze i jar jako artefakt dla pull requestów.
@@ -66,7 +68,7 @@ Inne:
 - Nowa opcja „Use Smooth Entity Lighting” (Jakość w ustawieniach wideo, domyślnie wyłączona), przeniesiona z gałęzi Embeddium 1.16.5. Oświetlenie bytów i obrazów zmienia się płynnie przy przechodzeniu między blokami.
 - Test zgodności w CI (`compat-test`): testy w grze z modami z Valhelsii 5 (Create 0.5.1.a + Flywheel 0.6.8.a, Immersive Engineering, Supplementaries + Moonlight, Quark + AutoRegLib) w wersjach 1.19.2 Forge z Modrinth, przypiętych po ID wersji. Nowsze Create wymaga Flywheela 0.6.9+, który jest tylko wewnątrz jara Create i nie działa w środowisku dev. Uruchamiane są tylko testy Embeddium (testy logiki innych modów, np. Create, są pomijane), a przy błędzie ładowania test kończy się od razu i pokazuje przyczynę w adnotacji. Lokalnie: `./gradlew runGameTestCiClient -Pembeddium.compat_test`.
 - Uproszczona obsługa eksperymentalnego pipeline'u światła Forge (opcja `experimentalForgeLightPipelineEnabled` w `forge-client.toml`), przeniesiona z Embeddium 1.0 (`c5535166`). Embeddium liczy światło wierzchołków bezpośrednio na swoim quadzie, wywołując obliczenia Forge, zamiast budować dla każdego quada `BakedQuad` i przechwytywać wynik sztucznym vertex consumerem. Forge 43 nie ma do tego API, więc metody są wywoływane przez mixin invoker (`QuadLighterAccessor`).
-- Wydania: wypchnięcie taga (np. `0.3.32`) buduje jar release bez sufiksu beta, uruchamia testy w grze i tworzy GitHub Release z jarem. Workflow można też uruchomić ręcznie dla istniejącego taga. Stary krok `publishMods` (publikacja na CurseForge/Modrinth oryginału) został usunięty.
+- Wydania: wypchnięcie taga (np. `0.3.33-mc1.19.2`) buduje jar release bez sufiksu beta, uruchamia testy w grze i tworzy GitHub Release z jarem. Workflow można też uruchomić ręcznie dla istniejącego taga. Stary krok `publishMods` (publikacja na CurseForge/Modrinth oryginału) został usunięty.
 - Tryb edycji suwaków z TexTrue's Embeddium Options (MIT, `licenses/rso.txt`): Enter na zaznaczonym suwaku włącza tryb edycji (suwak dostaje obwódkę), w którym wartość zmieniają też strzałki góra/dół. Shift + kółko myszy nad suwakiem zmienia wartość o jeden krok, samo kółko dalej przewija stronę. Strzałki lewo/prawo działają jak wcześniej.
 - `compat-test` buduje też SodiumExtras i SodiumDynamicLights (gałąź `main`, przy ręcznym uruchomieniu można podać inne) dla 1.19.2 na jarze tego Embeddium (`.github/scripts/build-extra-mod.sh`) i uruchamia testy w grze razem z nimi i z modami Valhelsii.
 - Więcej statystyk w F3 (pomysł z Nvidium): liczba widocznych sekcji (w tym z geometrią) i regionów oraz czas przejścia BFS widoczności (ostatni i średni), obok istniejącej linii z pamięcią GPU na geometrię terenu. Ułatwia szukanie przyczyn spadków FPS w dużych paczkach.
