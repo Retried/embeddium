@@ -30,7 +30,7 @@ Cel: przenieść do 1.19.2 najnowsze poprawki z gałęzi Embeddium dla 1.21 oraz
 
 Valhelsia 5 zawiera Rubidium, Rubidium Extra i Oculus (z paczkami shaderów). Embeddium 0.3 bazuje na Sodium 0.5, a Rubidium 0.6 na Sodium 0.4, więc mody pisane pod wnętrze Rubidium nie działają z Embeddium:
 - **Oculus** dla 1.19.2 kończy się na wersji 1.6.9a i odwołuje się do klas Rubidium, których w Embeddium nie ma (np. `gl.compile.ChunkBuildContext`). Embeddium celowo blokuje Oculusa starszego niż 1.6.15, a taki istnieje tylko dla 1.20.1. Na 1.19.2 Embeddium oznacza więc brak shaderów.
-- **Rubidium Extra** (ostatnia wersja 0.4.19 dla 1.19.2) też jest pisany pod Rubidium i najpewniej nie zadziała. Zastępują go SodiumExtras i SodiumDynamicLights; zoom i zanikanie chunków z Rubidium Extra nie mają jeszcze odpowiednika.
+- **Rubidium Extra** (ostatnia wersja 0.4.19 dla 1.19.2) też jest pisany pod Rubidium i najpewniej nie zadziała. Zastępują go SodiumExtras i SodiumDynamicLights (zoom jest w SodiumExtras), a zanikanie chunków jest w samym Embeddium (opcja „Chunk Fade-In”).
 
 ### Budowanie i testy
 
@@ -40,41 +40,53 @@ Valhelsia 5 zawiera Rubidium, Rubidium Extra i Oculus (z paczkami shaderów). Em
 
 ## Zmiany względem oryginalnego Embeddium 0.3.31 (1.19.2)
 
-Przeniesione z gałęzi Embeddium dla 1.21:
-- Poprawka render passa przy modelach wielowarstwowych. Bloki z nakładanymi teksturami nie renderują już złej warstwy na wierzchu.
-- Adaptacyjne czekanie CPU na GPU (render-ahead fencing). Zastępuje wczesne sprawdzanie sterowników Intel Gen7, które zostało usunięte.
-- Bufory meshy chunków rosną tylko tyle, ile trzeba, co zmniejsza zużycie pamięci.
-- Wyższy priorytet mixinu `ShaderInstance`, więc mniej konfliktów z innymi modami.
+Kolumna „Źródło” mówi, skąd pochodzi zmiana. „Clean-room” oznacza kod napisany od zera na podstawie samego opisu zmiany: Sodium od wersji 0.6 jest na licencji PolyForm Shield 1.0.0, której nie da się łączyć z LGPL-3.0 (na gałęzi `1.20.1/stable-0.5` dotyczy to wszystkiego od 21.02.2025), więc jego kod z tego okresu nie był czytany ani kopiowany. Kod Sodium sprzed zmiany licencji (LGPL) jest przenoszony normalnie.
 
-Przeniesione z Sodium (kod z okresu licencji LGPL):
-- Błąd wykrywania karty graficznej nie wywala już gry przy starcie.
-- Wykrywanie kart graficznych na Windows przez D3DKMT (`87f165a5`, `7d14b23b`) zamiast OSHI/WMI: szybszy start i dokładne rozpoznanie sterownika OpenGL (ICD) każdej karty. Wersja sterownika NVIDIA jest odczytywana z pliku `nvoglv64.dll`, a nie tylko z napisu wersji OpenGL. Dostosowane do LWJGL 3.3.1 z 1.19.2. Gdy D3DKMT zawiedzie albo nic nie znajdzie, Embeddium wraca do OSHI, a nieznany sterownik jest rozpoznawany po nazwie karty. Linux działa jak wcześniej (PCI w `/sys`).
+### Wydajność i renderowanie
 
-Napisane od zera na podstawie samego opisu zmian z Sodium 0.6 (kod Sodium jest tu na licencji PolyForm, więc nie był czytany ani kopiowany):
-- Occlusion culling z linią wzroku (nowa opcja „Use Line-of-Sight Culling” w Wydajność, domyślnie włączona). Dla każdej sekcji odwiedzonej przez przeszukiwanie widoczności liczony jest obszar, do którego może dotrzeć prosty promień z kamery tą samą drogą. Gdy droga skręca tak, że żaden promień nią nie przejdzie (np. daleko wzdłuż tunelu, a potem pionowo w górę szybem), sekcja nie jest przez nią odwiedzana. Metoda jest zachowawcza: sekcje są poszerzone o blok na modele wystające poza sekcję, a obszary z kilku dróg są łączone, więc nic widocznego nie znika. Test na 8 mln losowych promieni nie znalazł żadnego błędnie odrzuconego, a w losowych jaskiniach odwiedzanych jest ok. 15% mniej sekcji (Sodium podaje 8–13% mniej renderowanych sekcji). Kod: `RayWindow`.
-- Kopiowanie obrazu na ekran sprzętowo: gdy gra kopiuje render target bez mieszania (np. główny obraz na koniec klatki), Embeddium używa `glBlitFramebuffer` zamiast rysowania kwadratu przez shader `blit_screen`. Wyłączenie: `mixin.features.render.compositing=false` w `config/embeddium-mixins.properties` (np. gdy paczka zasobów podmienia shader `blit_screen`).
-- Dokładniejszy kompaktowy format wierzchołków przy tym samym rozmiarze 20 bajtów: pozycje mają 20 bitów na oś zamiast 16 (1/32768 bloku zamiast 1/2048), a współrzędne tekstur 17 bitów zamiast 15. Usuwa szczeliny i migotanie drobnych elementów modeli oraz przenikanie tekstur przy bardzo dużych atlasach bloków, typowych dla dużych paczek. Bity pochodzą ze współrzędnych mapy światła, które potrzebują tylko 8 bitów. Pozycje są teraz zaokrąglane zamiast obcinane i ograniczane do zakresu zamiast przewijania.
+| Zmiana | Opis | Źródło |
+|---|---|---|
+| Adaptacyjne czekanie CPU na GPU | Render-ahead fencing zastępuje wczesne sprawdzanie sterowników Intel Gen7, które zostało usunięte. | Embeddium 1.21 |
+| Mniejsze bufory meshy chunków | Bufory rosną tylko tyle, ile trzeba, co zmniejsza zużycie pamięci. | Embeddium 1.21 |
+| Occlusion culling z linią wzroku | Nowa opcja „Use Line-of-Sight Culling” (Wydajność, domyślnie włączona). Dla każdej sekcji odwiedzonej przez przeszukiwanie widoczności liczony jest obszar, do którego może dotrzeć prosty promień z kamery tą samą drogą. Gdy droga skręca tak, że żaden promień nią nie przejdzie (np. daleko wzdłuż tunelu, a potem pionowo w górę szybem), sekcja nie jest przez nią odwiedzana. Metoda jest zachowawcza: sekcje są poszerzone o blok na modele wystające poza sekcję, a obszary z kilku dróg są łączone, więc nic widocznego nie znika. Test na 8 mln losowych promieni nie znalazł żadnego błędnie odrzuconego, a w losowych jaskiniach odwiedzanych jest ok. 15% mniej sekcji (Sodium podaje 8–13% mniej renderowanych sekcji). Kod: `RayWindow`. | Sodium 0.6 `fd6bfc67`, clean-room |
+| Sprzętowe kopiowanie obrazu na ekran | Gdy gra kopiuje render target bez mieszania (np. główny obraz na koniec klatki), Embeddium używa `glBlitFramebuffer` zamiast rysowania kwadratu przez shader `blit_screen`. Wyłączenie: `mixin.features.render.compositing=false` w `config/embeddium-mixins.properties` (np. gdy paczka zasobów podmienia shader `blit_screen`). | Sodium 0.6 `27d96446`, clean-room |
+| Dokładniejszy kompaktowy format wierzchołków | Ten sam rozmiar 20 bajtów, ale pozycje mają 20 bitów na oś zamiast 16 (1/32768 bloku zamiast 1/2048), a współrzędne tekstur 17 bitów zamiast 15. Usuwa szczeliny i migotanie drobnych elementów modeli oraz przenikanie tekstur przy bardzo dużych atlasach bloków, typowych dla dużych paczek. Bity pochodzą ze współrzędnych mapy światła, które potrzebują tylko 8 bitów. Pozycje są zaokrąglane zamiast obcinane i ograniczane do zakresu zamiast przewijania. | Sodium 0.6 `efb11d8e`, clean-room |
+| Uproszczony pipeline światła Forge | Dotyczy opcji `experimentalForgeLightPipelineEnabled` w `forge-client.toml`. Embeddium liczy światło wierzchołków bezpośrednio na swoim quadzie, wywołując obliczenia Forge, zamiast budować dla każdego quada `BakedQuad` i przechwytywać wynik sztucznym vertex consumerem. Forge 43 nie ma do tego API, więc metody są wywoływane przez mixin invoker (`QuadLighterAccessor`). | Embeddium 1.0 `c5535166` |
+| Pomijanie przezroczystych chmur | Chmury nie są renderowane, gdy tekstura chmur z paczki zasobów jest całkiem przezroczysta. | Sodium `414849bf` (LGPL) |
+| Zgodność szybkich cząsteczek z innymi modami | Optymalizacja renderowania cząsteczek wyłącza się sama, gdy inny mod modyfikuje mixinem `SingleQuadParticle`, żeby jego zmiany działały. Wymuszenie: `-Dembeddium.forceFastParticles=true`. | Sodium `0373cc60`, clean-room |
 
-Inne:
-- Build pod Forge 43.3.8, wersja 0.3.33.
-- Poprawka crasha przy budowaniu chunków (0.3.33): na 1.19.2 nie ma obsługi Fabric Rendering API, a Embeddium mimo to próbował renderować modele FRAPI, gdy w paczce były klasy Indigo (w Valhelsii np. przy szybach). Takie modele idą teraz zwykłą ścieżką.
-- Poprawka przycisku „Video Settings...” (0.3.33): po ekranie ustawień Embeddium nie otwiera się już od razu ekran vanilla.
-- `mods.toml` wymaga `minecraft [1.19.2]` i `forge [43.3.8,)`, więc zła wersja daje czytelny komunikat zamiast crasha.
-- Mixin kompatybilności z BrandonsCore wskazuje klasę po nazwie (`@Pseudo`), więc build nie potrzebuje już jara BrandonsCore dla 1.20.1 ani mavena covers1624.
-- CI: testy w grze i jar jako artefakt dla pull requestów.
-- Chmury nie są renderowane, gdy tekstura chmur z paczki zasobów jest całkiem przezroczysta (z Sodium `414849bf`, LGPL).
-- Optymalizacja renderowania cząsteczek wyłącza się sama, gdy inny mod modyfikuje mixinem `SingleQuadParticle`, żeby jego zmiany działały. Napisane od zera na podstawie samego opisu problemu z Sodium `0373cc60` (PolyForm). Wymuszenie: `-Dembeddium.forceFastParticles=true`.
-- Moduł paczek shaderów jest wyłączony: zakładka „Shader Packs...” (otwierająca Oculusa/Iris) nie pojawia się w ustawieniach wideo (`ENABLE_SHADER_PACK_BUTTON` w `EmbeddiumVideoOptionsScreen`). Wszystkie propozycje związane z shaderami są na liście odłożonych.
-- Nowa opcja „Use Smooth Entity Lighting” (Jakość w ustawieniach wideo, domyślnie wyłączona), przeniesiona z gałęzi Embeddium 1.16.5. Oświetlenie bytów i obrazów zmienia się płynnie przy przechodzeniu między blokami.
-- Test zgodności w CI (`compat-test`): testy w grze z modami z Valhelsii 5 (Create 0.5.1.a + Flywheel 0.6.8.a, Immersive Engineering, Supplementaries + Moonlight, Quark + AutoRegLib) w wersjach 1.19.2 Forge z Modrinth, przypiętych po ID wersji. Nowsze Create wymaga Flywheela 0.6.9+, który jest tylko wewnątrz jara Create i nie działa w środowisku dev. Uruchamiane są tylko testy Embeddium (testy logiki innych modów, np. Create, są pomijane), a przy błędzie ładowania test kończy się od razu i pokazuje przyczynę w adnotacji. Lokalnie: `./gradlew runGameTestCiClient -Pembeddium.compat_test`.
-- Uproszczona obsługa eksperymentalnego pipeline'u światła Forge (opcja `experimentalForgeLightPipelineEnabled` w `forge-client.toml`), przeniesiona z Embeddium 1.0 (`c5535166`). Embeddium liczy światło wierzchołków bezpośrednio na swoim quadzie, wywołując obliczenia Forge, zamiast budować dla każdego quada `BakedQuad` i przechwytywać wynik sztucznym vertex consumerem. Forge 43 nie ma do tego API, więc metody są wywoływane przez mixin invoker (`QuadLighterAccessor`).
-- Wydania: wypchnięcie taga (np. `0.3.33-mc1.19.2`) buduje jar release bez sufiksu beta, uruchamia testy w grze i tworzy GitHub Release z jarem. Workflow można też uruchomić ręcznie dla istniejącego taga. Stary krok `publishMods` (publikacja na CurseForge/Modrinth oryginału) został usunięty.
-- Tryb edycji suwaków z TexTrue's Embeddium Options (MIT, `licenses/rso.txt`): Enter na zaznaczonym suwaku włącza tryb edycji (suwak dostaje obwódkę), w którym wartość zmieniają też strzałki góra/dół. Shift + kółko myszy nad suwakiem zmienia wartość o jeden krok, samo kółko dalej przewija stronę. Strzałki lewo/prawo działają jak wcześniej.
-- `compat-test` buduje też SodiumExtras i SodiumDynamicLights (gałąź `main`, przy ręcznym uruchomieniu można podać inne) dla 1.19.2 na jarze tego Embeddium (`.github/scripts/build-extra-mod.sh`) i uruchamia testy w grze razem z nimi i z modami Valhelsii.
-- Więcej statystyk w F3 (pomysł z Nvidium): liczba widocznych sekcji (w tym z geometrią) i regionów oraz czas przejścia BFS widoczności (ostatni i średni), obok istniejącej linii z pamięcią GPU na geometrię terenu. Ułatwia szukanie przyczyn spadków FPS w dużych paczkach.
-- Nowa opcja „Chunk Fade-In” (Jakość w ustawieniach wideo, domyślnie wyłączona), odpowiednik „Chunk Fade In Quality” z Rubidium Extra (Valhelsia miała tam FANCY). Nowo wczytane chunki wyłaniają się z koloru mgły zamiast pojawiać się nagle: Fast to krótkie liniowe przejście (0,3 s), Fancy dłuższe i wygładzone (0,75 s). Działa tylko przy pierwszym zbudowaniu sekcji, więc stawianie bloków niczego nie miga. Gdy opcja jest wyłączona, shader terenu jest taki sam jak wcześniej.
+### Poprawki błędów i wykrywanie sprzętu
 
-Pominięte, bo poprawiany kod nie istnieje w 1.19.2: pozycje w vertex buffer writerze (API `BufferBuilder` z 1.21), flush chunk vertex consumerów i culling bytów na smyczy.
+| Zmiana | Opis | Źródło |
+|---|---|---|
+| Render pass modeli wielowarstwowych | Bloki z nakładanymi teksturami nie renderują już złej warstwy na wierzchu. | Embeddium 1.21 |
+| Mniej konfliktów mixinów | Wyższy priorytet mixinu `ShaderInstance`. | Embeddium 1.21 |
+| Odporne wykrywanie karty graficznej | Błąd wykrywania karty graficznej nie wywala już gry przy starcie. | Sodium `7c53462d` (LGPL) |
+| Wykrywanie kart na Windows przez D3DKMT | Zamiast OSHI/WMI: szybszy start i dokładne rozpoznanie sterownika OpenGL (ICD) każdej karty. Wersja sterownika NVIDIA jest odczytywana z pliku `nvoglv64.dll`, a nie tylko z napisu wersji OpenGL. Dostosowane do LWJGL 3.3.1 z 1.19.2. Gdy D3DKMT zawiedzie albo nic nie znajdzie, Embeddium wraca do OSHI, a nieznany sterownik jest rozpoznawany po nazwie karty. Linux działa jak wcześniej (PCI w `/sys`). | Sodium `87f165a5`, `7d14b23b` (LGPL) |
+| Crash przy budowaniu chunków (0.3.33) | Na 1.19.2 nie ma obsługi Fabric Rendering API, a Embeddium mimo to próbował renderować modele FRAPI, gdy w paczce były klasy Indigo (w Valhelsii np. przy szybach). Takie modele idą teraz zwykłą ścieżką. | własna |
+| Przycisk „Video Settings...” (0.3.33) | Po ekranie ustawień Embeddium nie otwiera się już od razu ekran vanilla. | własna |
+| Czytelny błąd przy złej wersji | `mods.toml` wymaga `minecraft [1.19.2]` i `forge [43.3.8,)`, więc zła wersja daje komunikat zamiast crasha. | własna |
+
+### Opcje i interfejs
+
+| Zmiana | Opis | Źródło |
+|---|---|---|
+| „Use Smooth Entity Lighting” | Nowa opcja (Jakość, domyślnie wyłączona). Oświetlenie bytów i obrazów zmienia się płynnie przy przechodzeniu między blokami. | Embeddium 1.16.5 |
+| „Chunk Fade-In” | Nowa opcja (Jakość, domyślnie wyłączona), odpowiednik „Chunk Fade In Quality” z Rubidium Extra (Valhelsia miała tam FANCY). Nowo wczytane chunki wyłaniają się z koloru mgły zamiast pojawiać się nagle: Fast to krótkie liniowe przejście (0,3 s), Fancy dłuższe i wygładzone (0,75 s). Działa tylko przy pierwszym zbudowaniu sekcji, więc stawianie bloków niczego nie miga. Gdy opcja jest wyłączona, shader terenu jest taki sam jak wcześniej. | własna, wzorowana na Rubidium Extra |
+| Tryb edycji suwaków | Enter na zaznaczonym suwaku włącza tryb edycji (suwak dostaje obwódkę), w którym wartość zmieniają też strzałki góra/dół. Shift + kółko myszy nad suwakiem zmienia wartość o jeden krok, samo kółko dalej przewija stronę. Strzałki lewo/prawo działają jak wcześniej. | TexTrue's Embeddium Options (MIT, `licenses/rso.txt`) |
+| Więcej statystyk w F3 | Liczba widocznych sekcji (w tym z geometrią) i regionów oraz czas przejścia BFS widoczności (ostatni i średni), obok istniejącej linii z pamięcią GPU na geometrię terenu. Ułatwia szukanie przyczyn spadków FPS w dużych paczkach. | pomysł z Nvidium |
+| Ukryta zakładka „Shader Packs...” | Moduł paczek shaderów jest wyłączony: zakładka otwierająca Oculusa/Iris nie pojawia się w ustawieniach wideo (`ENABLE_SHADER_PACK_BUTTON` w `EmbeddiumVideoOptionsScreen`). Propozycje związane z shaderami są w sekcji „Odłożone i celowo pominięte”. | własna |
+
+### Build, testy i wydania
+
+| Zmiana | Opis | Źródło |
+|---|---|---|
+| Forge 43.3.8, wersja 0.3.33 | Build pod wersję Forge używaną przez Valhelsię 5.3.0. | własna |
+| Build bez BrandonsCore | Mixin kompatybilności z BrandonsCore wskazuje klasę po nazwie (`@Pseudo`), więc build nie potrzebuje już jara BrandonsCore dla 1.20.1 ani mavena covers1624. | własna |
+| CI dla pull requestów | Testy w grze i jar jako artefakt także dla pull requestów. | własna |
+| Test zgodności `compat-test` | Testy w grze z modami z Valhelsii 5 (Create 0.5.1.a + Flywheel 0.6.8.a, Immersive Engineering, Supplementaries + Moonlight, Quark + AutoRegLib) w wersjach 1.19.2 Forge z Modrinth, przypiętych po ID wersji. Nowsze Create wymaga Flywheela 0.6.9+, który jest tylko wewnątrz jara Create i nie działa w środowisku dev. Uruchamiane są tylko testy Embeddium (testy logiki innych modów, np. Create, są pomijane), a przy błędzie ładowania test kończy się od razu i pokazuje przyczynę w adnotacji. Lokalnie: `./gradlew runGameTestCiClient -Pembeddium.compat_test`. | własna |
+| `compat-test` z modami dodatkowymi | Buduje też SodiumExtras i SodiumDynamicLights (gałąź `main`, przy ręcznym uruchomieniu można podać inne) dla 1.19.2 na jarze tego Embeddium (`.github/scripts/build-extra-mod.sh`) i uruchamia testy w grze razem z nimi i z modami Valhelsii. | własna |
+| Wydania z tagów | Wypchnięcie taga (np. `0.3.33-mc1.19.2`) buduje jar release bez sufiksu beta, uruchamia testy w grze i tworzy GitHub Release z jarem. Workflow można też uruchomić ręcznie dla istniejącego taga. Stary krok `publishMods` (publikacja na CurseForge/Modrinth oryginału) został usunięty. | własna |
 
 ### Zamiennik Rubidium Extra
 
@@ -86,39 +98,7 @@ Budowanie: najprościej z katalogu tego repo przez `.github/scripts/build-extra-
 
 ## Propozycje dalszych zmian
 
-### Z Embeddium
-
-| Trudność | Propozycja |
-|---|---|
-| Zrobione | Uproszczony pipeline światła Forge z Embeddium 1.0 (patrz zmiany wyżej). |
-| Celowo pominięte | Nowe API opcji z Embeddium 1.0. To głównie przeniesienie tych samych klas opcji z `me.jellysquid.mods.sodium.client.gui.options` do `org.embeddedt.embeddium.api.options`. Na 1.19.2 zepsułoby to wszystkie dodatki zbudowane pod obecne API (w tym SodiumExtras i SodiumDynamicLights), a nie daje nowych możliwości: zdarzenia `OptionGUIConstructionEvent`, `OptionPageConstructionEvent` i `OptionGroupConstructionEvent` już tu są. |
-
-### Z Sodium
-
-**Ograniczenie licencyjne.** Sodium od wersji 0.6 jest na licencji PolyForm Shield 1.0.0, której nie da się łączyć z LGPL-3.0. Na gałęzi `1.20.1/stable-0.5` dotyczy to wszystkiego od 21.02.2025. Kod z tego okresu nie może trafić do tego forka. Można najwyżej przeczytać opis problemu i napisać rozwiązanie od zera, bez kopiowania kodu (clean-room). Kod sprzed zmiany licencji (LGPL) można przenosić normalnie.
-
-Sprawdzone i niepotrzebne (propozycje średnie):
-- Tekstury chmur o dowolnych wymiarach (`05010af9`): renderer chmur Embeddium już zawija współrzędne przez `floorMod` dla dowolnej szerokości i wysokości.
-- Wyładowywanie chunków bez opóźnienia (`496b3c85`): Embeddium 1.19.2 usuwa chunk z renderera od razu po pakiecie „forget chunk” i po `ClientLevel.unload`, więc nie ma tu opóźnienia.
-- Kolejność bitmaski cullingu bytów (`8cd9dc9e`): renderer modeli bytów w Embeddium 1.19.2 nie ma cullingu ścian przez bitmaskę, więc nie ma czego poprawiać.
-
-Sprawdzone i niepotrzebne: rozpoznawanie Prism Launchera (`704c31e8`) poprawia komunikat sprawdzania wersji LWJGL, którego Embeddium 1.19.2 nie ma, a Intel Xe (`4390faed`) dotyczy rozpoznawania kart po nazwie sterownika (`ig12icd` itd.). Embeddium rozpoznaje dostawcę po nazwie i identyfikatorze PCI (`0x8086`), więc karty Intel Xe już są wykrywane.
-
-Już sprawdzone: większość poprawek LGPL z Sodium 0.5.x Embeddium 1.19.2 ma we własnej wersji (przestawianie quadów wody, granice tablic kolorów biomów, eliminacja ukrytych ścian, frustum culling poza wysokością świata, obsługa efektów wymiaru dla chmur). Poprawka chmur w trybie Fabulous dotyczy tylko 1.20.5+.
-
-| Trudność | Propozycja | Źródło w Sodium | Licencja |
-|---|---|---|---|
-| Zrobione | Wykrywanie kart przez D3DKMT na Windows zamiast OSHI (patrz zmiany wyżej) | `87f165a5`, `7d14b23b` | LGPL |
-| Zrobione | Occlusion culling sekcji oparty na kątach patrzenia: zrobione po swojemu jako culling z linią wzroku (patrz zmiany wyżej) | `fd6bfc67` | PolyForm, clean-room |
-| Niepotrzebne | Nieprzechowywanie światła otoczenia w cache światła ścian. Błąd z Sodium (liście „bushy leaves” bez cieniowania kierunkowego, issue #2806) najpewniej wynikał z zapisywania w cache danych ściany, które zależą od konkretnego quada (kodu poprawki nie czytaliśmy, bo jest na PolyForm). W Embeddium 1.19.2 cache (`AoFaceData`) trzyma tylko AO i mapę światła, a cieniowanie strony jest mnożone osobno dla każdego quada (`applySidedBrightness`), więc tego błędu tu nie ma | `e23db9e2` | PolyForm |
-| Zrobione | Sprzętowe kopiowanie przy blitach render targetów (patrz zmiany wyżej) | `27d96446` | PolyForm, clean-room |
-| Zrobione | Nowy, dokładniejszy format wierzchołków (patrz zmiany wyżej) | `efb11d8e` | PolyForm, clean-room |
-
-### Z Nvidium
-
-Przejrzany fork [nvidium](https://github.com/Retried/nvidium), alternatywny backend renderowania terenu dla Sodium oparty na mesh shaderach NVIDIA (wymaga karty GTX 16xx / RTX, czyli Turing lub nowszej). Licencja **LGPL-3.0**, taka sama jak Embeddium, więc kod można przenosić z zachowaniem informacji o autorach. Najbliższa Embeddium 1.19.2 jest gałąź `sodium_0.5` (Fabric, Sodium 0.5, te same klasy co Embeddium 0.3). Nowsze gałęzie (Sodium 0.8–0.9, MC 26.x) różnią się zbyt mocno.
-
-Sam silnik Nvidium (mesh shadery, `GL_NV_mesh_shader`) działa tylko na kartach NVIDIA, więc nie może zastąpić zwykłego renderera. Poniżej pomysły, z których część da się wykorzystać na każdej karcie.
+Tu są tylko zmiany, które nie zostały jeszcze wprowadzone. Wszystkie pochodzą z forka [nvidium](https://github.com/Retried/nvidium), alternatywnego backendu renderowania terenu dla Sodium opartego na mesh shaderach NVIDIA (wymaga karty GTX 16xx / RTX, czyli Turing lub nowszej). Licencja **LGPL-3.0**, taka sama jak Embeddium, więc kod można przenosić z zachowaniem informacji o autorach. Najbliższa Embeddium 1.19.2 jest gałąź `sodium_0.5` (Fabric, Sodium 0.5, te same klasy co Embeddium 0.3). Nowsze gałęzie (Sodium 0.8–0.9, MC 26.x) różnią się zbyt mocno. Sam silnik Nvidium (`GL_NV_mesh_shader`) działa tylko na kartach NVIDIA, więc nie może zastąpić zwykłego renderera, ale część pomysłów da się wykorzystać na każdej karcie.
 
 | Trudność | Propozycja | Źródło w Nvidium | Uwagi |
 |---|---|---|---|
@@ -127,9 +107,9 @@ Sam silnik Nvidium (mesh shadery, `GL_NV_mesh_shader`) działa tylko na kartach 
 | Trudna | Bufory geometrii terenu na rzadkich buforach (`GL_ARB_sparse_buffer`) zamiast jednego dużego bufora z areną: mniejsza fragmentacja i rzadsze realokacje przy dużym dystansie. | `gl/buffers/PersistentSparseAddressableBuffer`, `util/SegmentedManager` | Rozszerzenie nie jest dostępne wszędzie (np. starsze Intele), więc trzeba zostawić obecną ścieżkę jako zapasową. |
 | Trudna | Occlusion culling na GPU: rasteryzacja prostopadłościanów sekcji do bufora głębi z poprzedniej klatki i rysowanie tylko widocznych (w Nvidium przez mesh shadery). Ogólna wersja przez compute shader i `glMultiDrawElementsIndirect` (GL 4.3). | `renderers/TemporalTerrainRasterizer`, `renderers/SectionRasterizer` | Duży projekt, który zmienia ścieżkę rysowania terenu. Największy możliwy zysk w gęstych bazach i miastach. |
 
-Sprawdzone i niepotrzebne: strumieniowe wysyłanie danych przez trwale zmapowany bufor z fence'ami (`UploadingBufferStream`) Embeddium już ma (`MappedStagingBuffer`). Kompaktowy format wierzchołków (`NvidiumCompactChunkVertex`) też ma już własny.
+## Odłożone i celowo pominięte
 
-### Odłożone na później: shadery
+### Shadery (odłożone na później)
 
 Na razie nie robimy nic, co dotyczy paczek shaderów. Wrócimy do tego później.
 
@@ -140,6 +120,28 @@ Na razie nie robimy nic, co dotyczy paczek shaderów. Wrócimy do tego później
 | Średnia | Dopasować zakres wersji Oculusa w `mods.toml` (dziś `(1.6.15,)`) do sportowanego Oculusa. | Zależy od portu. |
 | Średnia | Dodać Oculusa i paczkę shaderów z Valhelsii (Complementary) do testu `compat-test`. | Zależy od portu. |
 | Łatwa | Sprawdzić optymalizację render passów z aktywnymi shaderami (dziś jest wtedy wyłączona przez `ShaderModBridge`). | Zależy od portu. |
+
+### Celowo pominięte
+
+Sprawdzone i świadomie niewprowadzone, bo w 1.19.2 są niepotrzebne, niemożliwe albo szkodliwe.
+
+| Propozycja | Źródło | Powód |
+|---|---|---|
+| Nowe API opcji z Embeddium 1.0 | Embeddium 1.0 | To głównie przeniesienie tych samych klas opcji z `me.jellysquid.mods.sodium.client.gui.options` do `org.embeddedt.embeddium.api.options`. Na 1.19.2 zepsułoby to wszystkie dodatki zbudowane pod obecne API (w tym SodiumExtras i SodiumDynamicLights), a nie daje nowych możliwości: zdarzenia `OptionGUIConstructionEvent`, `OptionPageConstructionEvent` i `OptionGroupConstructionEvent` już tu są. |
+| Pozycje w vertex buffer writerze | Embeddium 1.21 | Poprawiany kod (API `BufferBuilder` z 1.21) nie istnieje w 1.19.2. |
+| Flush chunk vertex consumerów | Embeddium 1.21 | Poprawiany kod nie istnieje w 1.19.2. |
+| Culling bytów na smyczy | Embeddium 1.21 | Poprawiany kod nie istnieje w 1.19.2. |
+| Wbudowanie EntityCulling | [Retried/EntityCulling](https://github.com/Retried/EntityCulling) | Licencji „tr7zw Protective License” z zakazem użycia komercyjnego nie da się połączyć z LGPL-3.0. Zostaje osobnym modem (patrz instalacja). |
+| Nieprzechowywanie światła otoczenia w cache światła ścian | Sodium `e23db9e2` (PolyForm) | Błąd z Sodium (liście „bushy leaves” bez cieniowania kierunkowego, issue #2806) najpewniej wynikał z zapisywania w cache danych ściany, które zależą od konkretnego quada (kodu poprawki nie czytaliśmy). W Embeddium 1.19.2 cache (`AoFaceData`) trzyma tylko AO i mapę światła, a cieniowanie strony jest mnożone osobno dla każdego quada (`applySidedBrightness`), więc tego błędu tu nie ma. |
+| Tekstury chmur o dowolnych wymiarach | Sodium `05010af9` | Renderer chmur Embeddium już zawija współrzędne przez `floorMod` dla dowolnej szerokości i wysokości. |
+| Wyładowywanie chunków bez opóźnienia | Sodium `496b3c85` | Embeddium 1.19.2 usuwa chunk z renderera od razu po pakiecie „forget chunk” i po `ClientLevel.unload`, więc nie ma tu opóźnienia. |
+| Kolejność bitmaski cullingu bytów | Sodium `8cd9dc9e` | Renderer modeli bytów w Embeddium 1.19.2 nie ma cullingu ścian przez bitmaskę. |
+| Rozpoznawanie Prism Launchera | Sodium `704c31e8` | Poprawia komunikat sprawdzania wersji LWJGL, którego Embeddium 1.19.2 nie ma. |
+| Rozpoznawanie Intel Xe | Sodium `4390faed` | Dotyczy rozpoznawania kart po nazwie sterownika (`ig12icd` itd.). Embeddium rozpoznaje dostawcę po nazwie i identyfikatorze PCI (`0x8086`), więc karty Intel Xe już są wykrywane. |
+| Pozostałe poprawki LGPL z Sodium 0.5.x | Sodium 0.5.x (LGPL) | Embeddium 1.19.2 ma je we własnej wersji: przestawianie quadów wody, granice tablic kolorów biomów, eliminacja ukrytych ścian, frustum culling poza wysokością świata, obsługa efektów wymiaru dla chmur. |
+| Chmury w trybie Fabulous | Sodium (LGPL) | Dotyczy tylko 1.20.5+. |
+| Strumieniowe wysyłanie danych przez trwale zmapowany bufor | Nvidium `UploadingBufferStream` | Embeddium już to ma (`MappedStagingBuffer`). |
+| Kompaktowy format wierzchołków | Nvidium `NvidiumCompactChunkVertex` | Embeddium ma własny, dokładniejszy (patrz zmiany wyżej). |
 
 ---
 
