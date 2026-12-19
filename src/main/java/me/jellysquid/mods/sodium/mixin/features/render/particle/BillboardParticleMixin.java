@@ -6,6 +6,7 @@ import net.caffeinemc.mods.sodium.api.vertex.format.common.ParticleVertex;
 import net.caffeinemc.mods.sodium.api.vertex.buffer.VertexBufferWriter;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.caffeinemc.mods.sodium.api.util.ColorABGR;
+import me.jellysquid.mods.sodium.client.compatibility.checks.ParticleRenderingCompat;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
@@ -48,6 +49,10 @@ public abstract class BillboardParticleMixin extends Particle {
      */
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)
     private void buildGeometryFast(VertexConsumer vertexConsumer, Camera camera, float tickDelta, CallbackInfo ci) {
+        if (!ParticleRenderingCompat.isFastPathAllowed()) {
+            return;
+        }
+
         var writer = VertexBufferWriter.tryOf(vertexConsumer);
 
         if (writer == null) {
