@@ -6,6 +6,7 @@ import it.unimi.dsi.fastutil.longs.Long2ReferenceMaps;
 import it.unimi.dsi.fastutil.longs.Long2ReferenceOpenHashMap;
 import it.unimi.dsi.fastutil.objects.*;
 import me.jellysquid.mods.sodium.client.SodiumClientMod;
+import me.jellysquid.mods.sodium.client.gui.SodiumGameOptions;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import me.jellysquid.mods.sodium.client.gl.device.CommandList;
@@ -97,6 +98,9 @@ public class RenderSectionManager {
     private Vec3 cameraPosition = Vec3.ZERO;
 
     private final boolean translucencySorting;
+
+    // Embeddium: chunk fade-in (fixed for the renderer's life: changing the option reloads the renderer)
+    private final SodiumGameOptions.ChunkFadeInQuality chunkFadeIn = SodiumClientMod.options().quality.chunkFadeInQuality;
 
     public RenderSectionManager(ClientLevel world, int renderDistance, CommandList commandList) {
         ChunkVertexType vertexType = SodiumClientMod.canUseVanillaVertices() ? ChunkMeshFormats.VANILLA_LIKE : ChunkMeshFormats.COMPACT;
@@ -223,12 +227,24 @@ public class RenderSectionManager {
 
         var visitor = new VisibleChunkCollector(frame);
 
+        long visibilityStart = System.nanoTime();
         this.occlusionCuller.findVisible(visitor, viewport, searchDistance, useOcclusionCulling, frame);
+        this.recordVisibilityPass(System.nanoTime() - visibilityStart);
 
         this.renderLists = visitor.createRenderLists();
         this.rebuildLists = visitor.getRebuildLists();
 
         this.checkTranslucencyChange();
+    }
+
+    // Debug statistics for F3 (idea from Nvidium's statistics): how long the visibility search takes
+    private long lastVisibilityPassNanos;
+    private double averageVisibilityPassNanos;
+
+    private void recordVisibilityPass(long nanos) {
+        this.lastVisibilityPassNanos = nanos;
+        // exponential moving average over roughly the last 50 passes, so the F3 value is readable
+        this.averageVisibilityPassNanos = this.averageVisibilityPassNanos == 0 ? nanos : this.averageVisibilityPassNanos * 0.98 + nanos * 0.02;
     }
 
     private float getSearchDistance() {
@@ -385,6 +401,14 @@ public class RenderSectionManager {
         this.submitRebuildTasks(updateImmediately ? blockingRebuilds : deferredSorts, ChunkUpdateType.SORT);
 
         blockingRebuilds.awaitCompletion(this.builder);
+
+        if (this.chunkFadeIn.isEnabled()) {
+            long now = System.nanoTime();
+
+            for (var region : this.regions.getLoadedRegions()) {
+                region.updateFade(now, this.chunkFadeIn);
+            }
+        }
     }
 
     public void uploadChunks() {
@@ -408,8 +432,15 @@ public class RenderSectionManager {
 
         this.regions.uploadMeshes(RenderDevice.INSTANCE.createCommandList(), filtered);
 
+        long now = System.nanoTime();
+
         for (var result : filtered) {
             if(result.info != null) {
+                // Embeddium: a section's first mesh fades in; later rebuilds (block changes) do not
+                if (this.chunkFadeIn.isEnabled() && !result.render.isBuilt()) {
+                    result.render.getRegion().startFade(result.render.getSectionIndex(), now);
+                }
+
                 this.updateSectionInfo(result.render, result.info);
                 if (this.translucencySorting) {
                     // We only change the translucency info on full rebuilds, as sorts can keep using the same data
@@ -763,6 +794,16 @@ public class RenderSectionManager {
             list.add(String.format("Index Pool: %d/%d MiB (%d buffers)", MathUtil.toMib(indexUsed), MathUtil.toMib(indexAllocated), indexCount));
         }
         list.add(String.format("Transfer Queue: %s", this.regions.getStagingBuffer().toString()));
+
+        int visibleSections = 0, geometrySections = 0, visibleRegions = 0;
+        for (Iterator<ChunkRenderList> it = this.renderLists.iterator(); it.hasNext(); ) {
+            ChunkRenderList renderList = it.next();
+            visibleSections += renderList.size();
+            geometrySections += renderList.getSectionsWithGeometryCount();
+            visibleRegions++;
+        }
+        list.add(String.format("Visible: %d sections (%d with geometry) in %d regions", visibleSections, geometrySections, visibleRegions));
+        list.add(String.format("Visibility pass: %.2f ms (avg %.2f ms)", this.lastVisibilityPassNanos / 1_000_000.0, this.averageVisibilityPassNanos / 1_000_000.0));
 
         list.add(String.format("Chunk Builder: Permits=%02d | Busy=%02d | Total=%02d",
                 this.builder.getScheduledJobCount(), this.builder.getBusyThreadCount(), this.builder.getTotalThreadCount())

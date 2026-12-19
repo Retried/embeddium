@@ -7,6 +7,7 @@ import me.jellysquid.mods.sodium.client.gl.arena.staging.StagingBuffer;
 import me.jellysquid.mods.sodium.client.gl.buffer.GlBuffer;
 import me.jellysquid.mods.sodium.client.gl.device.CommandList;
 import me.jellysquid.mods.sodium.client.gl.tessellation.GlTessellation;
+import me.jellysquid.mods.sodium.client.gui.SodiumGameOptions;
 import me.jellysquid.mods.sodium.client.render.SodiumWorldRenderer;
 import me.jellysquid.mods.sodium.client.render.chunk.RenderSection;
 import me.jellysquid.mods.sodium.client.render.chunk.data.SectionRenderDataStorage;
@@ -49,10 +50,16 @@ public class RenderRegion {
     private final RenderSection[] sections = new RenderSection[RenderRegion.REGION_SIZE];
     private int sectionCount;
 
+    // Embeddium: chunk fade-in. Start time (System.nanoTime, 0 = not fading) and progress of each section.
+    private final long[] fadeStart = new long[REGION_SIZE];
+    private final float[] sectionFade = new float[REGION_SIZE];
+    private int fadingSections;
+
     private final Map<TerrainRenderPass, SectionRenderDataStorage> sectionRenderData = new Reference2ReferenceOpenHashMap<>();
     private DeviceResources resources;
 
     public RenderRegion(int x, int y, int z, StagingBuffer stagingBuffer) {
+        Arrays.fill(this.sectionFade, 1.0f);
         this.x = x;
         this.y = y;
         this.z = z;
@@ -172,6 +179,64 @@ public class RenderRegion {
 
         this.sections[sectionIndex] = null;
         this.sectionCount--;
+        this.clearFade(sectionIndex);
+    }
+
+    /**
+     * Embeddium: starts the fade-in of a section that was just built for the first time.
+     */
+    public void startFade(int sectionIndex, long now) {
+        if (this.fadeStart[sectionIndex] == 0L) {
+            this.fadingSections++;
+        }
+
+        this.fadeStart[sectionIndex] = now;
+        this.sectionFade[sectionIndex] = 0.0f;
+    }
+
+    private void clearFade(int sectionIndex) {
+        if (this.fadeStart[sectionIndex] != 0L) {
+            this.fadeStart[sectionIndex] = 0L;
+            this.fadingSections--;
+        }
+
+        this.sectionFade[sectionIndex] = 1.0f;
+    }
+
+    /**
+     * Embeddium: moves every fading section of this region on to the given time.
+     */
+    public void updateFade(long now, SodiumGameOptions.ChunkFadeInQuality quality) {
+        if (this.fadingSections == 0) {
+            return;
+        }
+
+        for (int i = 0; i < REGION_SIZE; i++) {
+            long start = this.fadeStart[i];
+
+            if (start == 0L) {
+                continue;
+            }
+
+            float progress = quality.progress(now - start);
+
+            if (progress >= 1.0f) {
+                this.clearFade(i);
+            } else {
+                this.sectionFade[i] = progress;
+            }
+        }
+    }
+
+    public boolean hasFadingSections() {
+        return this.fadingSections != 0;
+    }
+
+    /**
+     * How far each section has faded in (0 to 1), by local section index.
+     */
+    public float[] getSectionFade() {
+        return this.sectionFade;
     }
 
     public RenderSection getSection(int id) {

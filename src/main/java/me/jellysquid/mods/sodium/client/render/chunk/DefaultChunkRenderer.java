@@ -217,6 +217,7 @@ public class DefaultChunkRenderer extends ShaderChunkRenderer {
         float z = getCameraTranslation(region.getOriginZ(), camera.intZ, camera.fracZ);
 
         shader.setRegionOffset(x, y, z);
+        shader.setRegionFade(region);
     }
 
     private static float getCameraTranslation(int chunkBlockPos, int cameraBlockPos, float cameraPos) {

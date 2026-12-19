@@ -260,6 +260,15 @@ public class SodiumGameOptionPages {
                         .setBinding((opts, value) -> opts.quality.enableVignette = value, opts -> opts.quality.enableVignette)
                         .setImpact(OptionImpact.LOW)
                         .build())
+                .add(OptionImpl.createBuilder(SodiumGameOptions.ChunkFadeInQuality.class, sodiumOpts)
+                        .setId(StandardOptions.Option.CHUNK_FADE_IN)
+                        .setName(Component.translatable("embeddium.options.chunk_fade_in.name"))
+                        .setTooltip(Component.translatable("embeddium.options.chunk_fade_in.tooltip"))
+                        .setControl(option -> new CyclingControl<>(option, SodiumGameOptions.ChunkFadeInQuality.class))
+                        .setBinding((opts, value) -> opts.quality.chunkFadeInQuality = value, opts -> opts.quality.chunkFadeInQuality)
+                        .setImpact(OptionImpact.LOW)
+                        .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
+                        .build())
                 .build());
 
 

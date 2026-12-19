@@ -17,6 +17,12 @@ out float v_MaterialAlphaCutoff;
 out float v_FragDistance;
 #endif
 
+#ifdef USE_CHUNK_FADE_IN
+// Embeddium: how far each section of the region has faded in, by local section index
+uniform float u_ChunkFade[256];
+out float v_ChunkFade;
+#endif
+
 uniform int u_FogShape;
 uniform vec3 u_RegionOffset;
 
@@ -52,6 +58,10 @@ void main() {
     // Add the light color to the vertex color, and pass the texture coordinates to the fragment shader
     v_Color = _vert_color * _sample_lightmap(u_LightTex, _vert_tex_light_coord);
     v_TexCoord = _vert_tex_diffuse_coord;
+
+#ifdef USE_CHUNK_FADE_IN
+    v_ChunkFade = u_ChunkFade[_draw_id];
+#endif
 
     v_MaterialMipBias = _material_mip_bias(_material_params);
 #ifdef USE_FRAGMENT_DISCARD

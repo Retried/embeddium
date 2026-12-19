@@ -1,5 +1,6 @@
 package me.jellysquid.mods.sodium.client.render.chunk.shader;
 
+import me.jellysquid.mods.sodium.client.SodiumClientMod;
 import me.jellysquid.mods.sodium.client.gl.shader.ShaderConstants;
 import me.jellysquid.mods.sodium.client.render.chunk.terrain.TerrainRenderPass;
 import me.jellysquid.mods.sodium.client.render.chunk.vertex.format.ChunkMeshFormats;
@@ -32,6 +33,11 @@ public record ChunkShaderOptions(ChunkFogMode fog, TerrainRenderPass pass, Chunk
         constants.add("VERT_POS_SCALE", String.valueOf(this.vertexType.getPositionScale()));
         constants.add("VERT_POS_OFFSET", String.valueOf(this.vertexType.getPositionOffset()));
         constants.add("VERT_TEX_SCALE", String.valueOf(this.vertexType.getTextureScale()));
+
+        // Embeddium: newly loaded sections fade in out of the fog (the renderer is reloaded when the option changes)
+        if (SodiumClientMod.options().quality.chunkFadeInQuality.isEnabled()) {
+            constants.add("USE_CHUNK_FADE_IN");
+        }
 
         if(!ShaderModBridge.emulateLegacyColorBrightnessFormat()) {
             constants.add("USE_VANILLA_COLOR_FORMAT");

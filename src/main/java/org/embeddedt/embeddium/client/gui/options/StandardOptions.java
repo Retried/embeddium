@@ -47,6 +47,7 @@ public final class StandardOptions {
         public static final ResourceLocation ENTITY_DISTANCE = new ResourceLocation("minecraft", "entity_distance");
         public static final ResourceLocation ENTITY_SHADOWS = new ResourceLocation("minecraft", "entity_shadows");
         public static final ResourceLocation VIGNETTE = new ResourceLocation("minecraft", "vignette");
+        public static final ResourceLocation CHUNK_FADE_IN = new ResourceLocation("embeddium", "chunk_fade_in");
         public static final ResourceLocation MIPMAP_LEVEL = new ResourceLocation("minecraft", "mipmap_levels");
         public static final ResourceLocation CHUNK_UPDATE_THREADS = new ResourceLocation(SodiumClientMod.MODID, "chunk_update_threads");
         public static final ResourceLocation DEFFER_CHUNK_UPDATES = new ResourceLocation(SodiumClientMod.MODID, "defer_chunk_updates");
