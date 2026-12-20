@@ -23,10 +23,22 @@ public class GlBufferArena {
      */
     private static final int RESIZE_FACTOR = 2;
 
+    /**
+     * Sparse arenas reserve this many times the initial capacity as address space up front. Only the pages that
+     * hold data are backed by memory, so the arena can grow up to this size without re-allocating and copying.
+     */
+    private static final int SPARSE_RESERVE_FACTOR = 16;
+
     private int resizeIncrement;
 
     private final StagingBuffer stagingBuffer;
-    private GlMutableBuffer arenaBuffer;
+    private GlBuffer arenaBuffer;
+
+    /**
+     * Non-null when the arena lives in a sparse buffer (GL_ARB_sparse_buffer). The capacity is then the reserved
+     * address space, and memory is only committed for pages holding used segments.
+     */
+    private SparseBufferPages sparsePages;
 
     private GlBufferSegment head;
 
@@ -36,18 +48,51 @@ public class GlBufferArena {
     private final int stride;
 
     public GlBufferArena(CommandList commands, int initialCapacity, int stride, StagingBuffer stagingBuffer) {
-        this.capacity = initialCapacity;
-        this.resizeIncrement = initialCapacity / RESIZE_FACTOR;
+        this(commands, initialCapacity, stride, stagingBuffer, false);
+    }
 
+    /**
+     * @param sparse If true, the arena reserves a large sparse buffer and only commits memory for the pages that
+     *               hold data. The caller must check {@link SparseBufferPages#isSupported} first.
+     */
+    public GlBufferArena(CommandList commands, int initialCapacity, int stride, StagingBuffer stagingBuffer, boolean sparse) {
         this.stride = stride;
 
-        this.head = new GlBufferSegment(this, 0, initialCapacity);
+        if (sparse) {
+            long reserved = SparseBufferPages.alignToPages((long)initialCapacity * stride * SPARSE_RESERVE_FACTOR);
+
+            this.capacity = (int)(reserved / stride);
+            this.resizeIncrement = this.capacity;
+
+            this.arenaBuffer = SparseBufferPages.createBuffer(commands, reserved);
+            this.sparsePages = new SparseBufferPages(reserved);
+        } else {
+            this.capacity = initialCapacity;
+            this.resizeIncrement = initialCapacity / RESIZE_FACTOR;
+
+            GlMutableBuffer buffer = commands.createMutableBuffer();
+            commands.allocateStorage(buffer, (long)this.capacity * stride, BUFFER_USAGE);
+
+            this.arenaBuffer = buffer;
+        }
+
+        this.head = new GlBufferSegment(this, 0, this.capacity);
         this.head.setFree(true);
 
-        this.arenaBuffer = commands.createMutableBuffer();
-        commands.allocateStorage(this.arenaBuffer, (long)this.capacity * stride, BUFFER_USAGE);
-
         this.stagingBuffer = stagingBuffer;
+    }
+
+    public boolean isSparse() {
+        return this.sparsePages != null;
+    }
+
+    /**
+     * Called once per frame. Sparse arenas release the memory of pages which no longer hold any data here.
+     */
+    public void update(CommandList commandList) {
+        if (this.sparsePages != null) {
+            this.sparsePages.flush(commandList, this.arenaBuffer);
+        }
     }
 
     private void resize(CommandList commandList, int newCapacity) {
@@ -57,12 +102,17 @@ public class GlBufferArena {
 
         this.checkAssertions();
 
+        if (this.sparsePages != null) {
+            // Sparse buffers can only be committed in whole pages, so use all of the last page
+            newCapacity = (int)(SparseBufferPages.alignToPages((long)newCapacity * this.stride) / this.stride);
+        }
+
         int tail = newCapacity - this.used;
 
         List<GlBufferSegment> usedSegments = this.getUsedSegments();
         List<PendingBufferCopyCommand> pendingCopies = this.buildTransferList(usedSegments, tail);
 
-        this.transferSegments(commandList, pendingCopies, newCapacity);
+        this.transferSegments(commandList, pendingCopies, usedSegments, newCapacity);
 
         this.head = new GlBufferSegment(this, 0, tail);
         this.head.setFree(true);
@@ -121,11 +171,29 @@ public class GlBufferArena {
         return pendingCopies;
     }
 
-    private void transferSegments(CommandList commandList, Collection<PendingBufferCopyCommand> list, int capacity) {
-        GlMutableBuffer srcBufferObj = this.arenaBuffer;
-        GlMutableBuffer dstBufferObj = commandList.createMutableBuffer();
+    private void transferSegments(CommandList commandList, Collection<PendingBufferCopyCommand> list, List<GlBufferSegment> usedSegments, int capacity) {
+        GlBuffer srcBufferObj = this.arenaBuffer;
+        GlBuffer dstBufferObj;
 
-        commandList.allocateStorage(dstBufferObj, (long)capacity * this.stride, BUFFER_USAGE);
+        if (this.sparsePages != null) {
+            long size = (long)capacity * this.stride;
+
+            dstBufferObj = SparseBufferPages.createBuffer(commandList, size);
+
+            // The segments already carry their new offsets, commit their pages before copying into them
+            SparseBufferPages pages = new SparseBufferPages(size);
+
+            for (GlBufferSegment segment : usedSegments) {
+                pages.acquire(commandList, dstBufferObj, (long)segment.getOffset() * this.stride, (long)segment.getEnd() * this.stride);
+            }
+
+            this.sparsePages = pages;
+        } else {
+            GlMutableBuffer buffer = commandList.createMutableBuffer();
+            commandList.allocateStorage(buffer, (long)capacity * this.stride, BUFFER_USAGE);
+
+            dstBufferObj = buffer;
+        }
 
         for (PendingBufferCopyCommand cmd : list) {
             commandList.copyBufferSubData(srcBufferObj, dstBufferObj,
@@ -138,7 +206,7 @@ public class GlBufferArena {
 
         this.arenaBuffer = dstBufferObj;
         this.capacity = capacity;
-        this.resizeIncrement = this.capacity / RESIZE_FACTOR;
+        this.resizeIncrement = this.sparsePages != null ? this.capacity : this.capacity / RESIZE_FACTOR;
     }
 
     private ArrayList<GlBufferSegment> getUsedSegments() {
@@ -165,7 +233,7 @@ public class GlBufferArena {
 
     @Deprecated
     public int getDeviceAllocatedMemory() {
-        return this.capacity * this.stride;
+        return (int)this.getDeviceAllocatedMemoryL();
     }
 
     public long getDeviceUsedMemoryL() {
@@ -173,10 +241,14 @@ public class GlBufferArena {
     }
 
     public long getDeviceAllocatedMemoryL() {
+        if (this.sparsePages != null) {
+            return this.sparsePages.getCommittedBytes();
+        }
+
         return (long)this.capacity * this.stride;
     }
 
-    private GlBufferSegment alloc(int size) {
+    private GlBufferSegment alloc(CommandList commandList, int size) {
         GlBufferSegment a = this.findFree(size);
 
         if (a == null) {
@@ -206,6 +278,11 @@ public class GlBufferArena {
         }
 
         this.used += result.getLength();
+
+        if (this.sparsePages != null) {
+            this.sparsePages.acquire(commandList, this.arenaBuffer, (long)result.getOffset() * this.stride, (long)result.getEnd() * this.stride);
+        }
+
         this.checkAssertions();
 
         return result;
@@ -235,6 +312,10 @@ public class GlBufferArena {
     public void free(GlBufferSegment entry) {
         if (entry.isFree()) {
             throw new IllegalStateException("Already freed");
+        }
+
+        if (this.sparsePages != null) {
+            this.sparsePages.release((long)entry.getOffset() * this.stride, (long)entry.getEnd() * this.stride);
         }
 
         entry.setFree(true);
@@ -314,7 +395,7 @@ public class GlBufferArena {
 
         int elementCount = data.remaining() / this.stride;
 
-        GlBufferSegment dst = this.alloc(elementCount);
+        GlBufferSegment dst = this.alloc(commandList, elementCount);
 
         if (dst == null) {
             return false;
