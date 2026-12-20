@@ -12,7 +12,7 @@
 |---|---|
 | Minecraft | 1.19.2 |
 | Forge | 43.3.8 (wersja używana przez Valhelsię 5.3.0) |
-| Wersja moda | 0.3.36 |
+| Wersja moda | 0.3.38 |
 | Gałąź | `19.2/modernized` (zmiany na bazie Embeddium 0.3.31 dla 1.19.2) |
 | Licencja | LGPL-3.0, tak jak oryginał |
 
@@ -112,7 +112,33 @@ Budowanie: najprościej z katalogu tego repo przez `.github/scripts/build-extra-
 
 ## Propozycje dalszych zmian
 
-Obecnie nie ma otwartych propozycji poza odłożonymi niżej. Ostatnie pochodziły z forka [nvidium](https://github.com/Retried/nvidium) (LGPL-3.0, gałąź `sodium_0.5`) i wszystkie są już w tabelach powyżej: async occlusion culling, rzadkie bufory i occlusion culling na GPU. Wersja z `glMultiDrawElementsIndirect`, w której karta sama filtrowałaby listę rysowania bez odczytu na CPU, usunęłaby opóźnienie o klatkę lub dwie, ale wymaga przepisania ścieżki rysowania terenu. Warto do niej wrócić, jeśli opóźnienie okaże się widoczne w grze.
+Przegląd z 20.12.2026: repozytoria projektu (Embeddium 1.21/1.0, Sodium, Nvidium, SodiumExtras, SodiumDynamicLights, EntityCulling) oraz podobne mody. Pomysły, które pokrywają mody już używane w paczce (ImmediatelyFast, Dynamic FPS, Cull Leaves, BadOptimizations), są w sekcji „Celowo pominięte”. Wszystkie poprawki z gałęzi Embeddium `20.1/forge` i `21.1/neoforge`, które dotyczą 1.19.2, już tu są, więc propozycje pochodzą z nowszego Sodium (tylko clean-room, patrz wyżej) i z innych modów. Kod z modów na licencji zgodnej z LGPL-3.0 (LGPL, MIT, ISC) można przenieść z zachowaniem licencji, z pozostałych bierzemy tylko pomysł.
+
+Trudność: **Łatwa** to kilka-kilkanaście linii w jednym miejscu, **Średnia** to nowa opcja albo mixin w kilku klasach i test w grze, **Trudna** to zmiana ścieżki renderowania terenu albo duży nowy podsystem.
+
+### Embeddium
+
+| Trudność | Propozycja | Źródło | Uwagi |
+|---|---|---|---|
+| Łatwa | Sprawdzać byty z frustum przed sprawdzaniem widocznych sekcji, także bardzo duże byty, które dziś są zawsze rysowane (`TODO` w `SodiumWorldRenderer.isEntityVisible`). | Sodium `aa9d23a` (PolyForm), clean-room | Tańszy test odrzuca większość bytów za kamerą bez przeglądania sekcji. |
+| Łatwa | Opcja „Use Spherical Render Fog”: mgła na granicy zasięgu liczona kuliście zamiast walcowo, więc nie widać „ściany” mgły przy patrzeniu w górę i w dół. | Sodium `84488d8` (PolyForm), clean-room | Embeddium już przekazuje kształt mgły do shadera (`u_FogShape`), wystarczy podmienić go przy mgle terenu. |
+| Łatwa | Poprawka MC-227038 (błędy wyglądu dużego spadkorośla z wodą). | Sodium `5088562` (PolyForm), clean-room | Najpierw sprawdzić, czy błąd występuje w 1.19.2. |
+| Średnia | Zastąpić przełącznik „Always Defer Chunk Updates” trybami jak w nowym Sodium (zawsze odkładaj, czekaj najwyżej klatkę, nie odkładaj). | Sodium 0.6 „Chunk Updates” (PolyForm), clean-room | Pozwala wybrać między płynnością a brakiem dziur przy szybkim ruchu i stawianiu bloków. |
+| Trudna | Sortowanie przezroczystości jak w Sodium 0.6: sortowanie topologiczne zamiast po odległości, dzielenie przecinających się quadów i opcja „Block Transparency Limits”. | Sodium 0.6 (PolyForm), clean-room | Usuwa błędną kolejność szkła, wody i lodu z niektórych kątów. Duża, osobna część kodu budowania chunków. |
+| Trudna | Occlusion culling na GPU bez odczytu na CPU: karta sama filtruje listę rysowania przez `glMultiDrawElementsIndirect`. | pomysł z Nvidium (LGPL-3.0) | Usuwa opóźnienie o klatkę lub dwie obecnej opcji „GPU Occlusion Culling”, ale wymaga przepisania ścieżki rysowania terenu. Warto wrócić, jeśli opóźnienie będzie widoczne w grze. |
+
+### SodiumExtras (zamiennik Rubidium Extra)
+
+Rubidium Extra w Valhelsii miał też szybkie skrzynie, szybkie łóżka i ukrywanie JEI. SodiumExtras ma już dla nich napisy w plikach językowych, ale nie ma implementacji, a import `rubidium_extras.toml` je pomija.
+
+| Trudność | Propozycja | Źródło | Uwagi |
+|---|---|---|---|
+| Łatwa | „Hide JEI Until Searching”: lista przedmiotów JEI ukryta, dopóki pole wyszukiwania jest puste. | Rubidium Extra | Wymaga JEI 11 (1.19.2) jako opcjonalnej zależności. Przejąć ustawienie z `rubidium_extras.toml`. |
+| Średnia | „Use Fast Chests”: skrzynie (także pułapkowe i Ender) rysowane jako zwykła geometria chunka zamiast block entity, kosztem animacji wieka. | Rubidium Extra, FastChest (MIT) | Wymaga modelu bloku dla skrzyni i hooka w budowaniu chunków Embeddium. Przejąć ustawienie z `rubidium_extras.toml`. |
+| Średnia | „Use Fast Beds”: łóżka rysowane jako geometria chunka. | Rubidium Extra | Ten sam mechanizm co szybkie skrzynie. |
+| Średnia | Przełączniki z Sodium Extra: animacje tekstur (woda, lawa, ogień, portal), rodzaje cząsteczek, elementy nieba (gwiazdy, słońce, księżyc), pogoda, promienie beaconów. | pomysł z Sodium Extra (LGPL-3.0) | SodiumExtras jest na MIT, więc własna implementacja zamiast kopiowania kodu. |
+
+SodiumDynamicLights, EntityCulling i Nvidium nie mają nowych propozycji: SodiumDynamicLights ma już źródła światła z plików JSON w formacie LambDynamicLights, EntityCulling dla 1.19.2 ma tick culling, a z Nvidium zostało tylko rysowanie przez `glMultiDrawElementsIndirect` (tabela wyżej).
 
 ## Odłożone i celowo pominięte
 
@@ -149,6 +175,10 @@ Sprawdzone i świadomie niewprowadzone, bo w 1.19.2 są niepotrzebne, niemożliw
 | Chmury w trybie Fabulous | Sodium (LGPL) | Dotyczy tylko 1.20.5+. |
 | Strumieniowe wysyłanie danych przez trwale zmapowany bufor | Nvidium `UploadingBufferStream` | Embeddium już to ma (`MappedStagingBuffer`). |
 | Kompaktowy format wierzchołków | Nvidium `NvidiumCompactChunkVertex` | Embeddium ma własny, dokładniejszy (patrz zmiany wyżej). |
+| Batching HUD i GUI, atlas map w ramkach | ImmediatelyFast (LGPL-3.0) | Pokryte przez ImmediatelyFast (backport dla 1.19.2) zainstalowany w paczce. |
+| Pomijanie przeliczania lightmapy | BadOptimizations (ISC) | Pokryte przez BadOptimizations dla 1.19.2 zainstalowany w paczce. |
+| Culling ścian między blokami liści | Cull Leaves, MoreCulling | Pokryte przez Cull Leaves dla 1.19.2 zainstalowany w paczce. |
+| Niższy limit FPS w tle (w SodiumExtras) | Dynamic FPS (MIT) | Pokryte przez Dynamic FPS dla 1.19.2 zainstalowany w paczce. |
 
 ---
 
