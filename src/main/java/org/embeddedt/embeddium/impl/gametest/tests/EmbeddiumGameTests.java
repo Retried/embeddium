@@ -74,6 +74,15 @@ public class EmbeddiumGameTests {
     }
 
     /**
+     * MC-227038 workaround: the big dripleaf must not hide the faces of its neighbors (e.g. the water around it).
+     */
+    @GameTest
+    public static void testBigDripleafDoesNotOcclude(GameTestHelper helper) {
+        assertFalse(Blocks.BIG_DRIPLEAF.defaultBlockState().canOcclude(), "Big dripleaf still occludes neighbor faces");
+        helper.succeed();
+    }
+
+    /**
      * Rubidium-era mods (e.g. Connectedness) read biomes during meshing through WorldSlice#getBiomeAccess, looked up by
      * reflection. It must exist and agree with the client level.
      */

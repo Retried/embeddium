@@ -50,41 +50,68 @@ public class TestUtils {
     }
 
     public static void waitForConditionMetOnClient(BooleanSupplier condition) {
-        var future = CompletableFuture.runAsync(() -> {
-            while(!condition.getAsBoolean()) {
-                sleepForMillis(100);
-            }
-        }, WAITING_EXECUTOR);
+        // 30 s: the async culling test reloads the renderer, and on the compat-test runner (one chunk worker, many
+        // mods) rebuilding the next test area from scratch can take longer than 10 s
+        waitWhileServerRuns(condition, 30, "Client did not meet condition quickly enough");
+    }
 
-        try {
-            // 30 s: the async culling test reloads the renderer, and on the compat-test runner (one chunk worker, many
-            // mods) rebuilding the next test area from scratch can take longer than 10 s
-            future.get(30, TimeUnit.SECONDS);
-        } catch(TimeoutException | InterruptedException | ExecutionException e) {
-            throw new RuntimeException("Client did not meet condition quickly enough", e);
+    /**
+     * Waits until the condition is met. Game tests run on the server thread, so a plain wait there also stops the
+     * server: it then neither handles the client's packets (e.g. the confirmation of a teleport, which moves the
+     * player's chunk tracking to the new position) nor loads and sends chunks. A test area next to chunks the client
+     * did not have yet then never finished building (CI failures of whichever test ran last, at the farthest area).
+     * So on the server thread this keeps running the server's queued tasks and chunk work while it waits.
+     */
+    private static void waitWhileServerRuns(BooleanSupplier condition, long timeoutSeconds, String failMessage) {
+        var server = ServerLifecycleHooks.getCurrentServer();
+
+        if (server == null || !server.isSameThread()) {
+            var future = CompletableFuture.runAsync(() -> {
+                while(!condition.getAsBoolean()) {
+                    sleepForMillis(100);
+                }
+            }, WAITING_EXECUTOR);
+
+            try {
+                future.get(timeoutSeconds, TimeUnit.SECONDS);
+            } catch(TimeoutException | InterruptedException | ExecutionException e) {
+                throw new RuntimeException(failMessage, e);
+            }
+            return;
+        }
+
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
+        long[] nextCheck = { 0 };
+        boolean[] met = { false };
+
+        // managedBlock runs the server's tasks (packets, chunk loading and sending) until the supplier returns true
+        server.managedBlock(() -> {
+            long now = System.nanoTime();
+            if (now >= nextCheck[0]) {
+                // the condition usually asks the client thread, so don't ask more often than every 100 ms
+                nextCheck[0] = now + TimeUnit.MILLISECONDS.toNanos(100);
+                if (condition.getAsBoolean()) {
+                    met[0] = true;
+                    return true;
+                }
+            }
+            return now > deadline;
+        });
+
+        if (!met[0]) {
+            throw new RuntimeException(failMessage, new TimeoutException());
         }
     }
 
     public static void waitTillClientIsCloseTo(Vec3 position) {
         // Stall until client confirms new position
-        var positionFuture = CompletableFuture.runAsync(() -> {
+        waitWhileServerRuns(() -> {
             Vec3 playerPos = getClientPosition();
-            while(playerPos == Vec3.ZERO || playerPos.distanceToSqr(position) > 1) {
-                sleepForMillis(100);
-                playerPos = getClientPosition();
-            }
-            // Client is at new position, wait for chunk underneath to render
-            Minecraft.getInstance().submit(() -> Minecraft.getInstance().levelRenderer.allChanged()).join();
-            while(!isChunkVisible(position)) {
-                sleepForMillis(100);
-            }
-        }, WAITING_EXECUTOR);
-
-        try {
-            positionFuture.get(10, TimeUnit.SECONDS);
-        } catch(TimeoutException | InterruptedException | ExecutionException e) {
-            throw new RuntimeException("Client position did not update", e);
-        }
+            return playerPos != Vec3.ZERO && playerPos.distanceToSqr(position) <= 1;
+        }, 10, "Client position did not update");
+        // Client is at new position, wait for chunk underneath to render
+        Minecraft.getInstance().submit(() -> Minecraft.getInstance().levelRenderer.allChanged()).join();
+        waitWhileServerRuns(() -> isChunkVisible(position), 10, "Client position did not update");
     }
 
     /**
