@@ -106,7 +106,7 @@ Budowanie: najprościej z katalogu tego repo przez `.github/scripts/build-extra-
 
 ### Nvidium (osobny mod, tylko karty NVIDIA)
 
-[Retried/nvidium](https://github.com/Retried/nvidium/tree/claude/project-thread-xnorst) ma port Nvidium (LGPL-3.0) z gałęzi `sodium_0.5` na Forge 1.19.2 jako dodatek do tego Embeddium. Na kartach NVIDIA GTX 16xx / RTX (Turing i nowsze) rysuje teren przez mesh shadery, z cullingiem na GPU i dużym zasięgiem. Na innych kartach i przy paczce shaderów wyłącza się sam, a teren rysuje zwykły renderer Embeddium. Własne asynchroniczne BFS Nvidium zostało pominięte, bo to samo robi opcja Embeddium „Async Occlusion Culling”. Embeddium nie ostrzega już o „tainted” instancji z powodu mixinów Nvidium (`nvidium` jest na liście dozwolonych modów w `MixinTaintDetector`), bo jego haki (`ShaderModBridge.isNvidiumEnabled`) są przewidziane właśnie dla niego.
+[Retried/nvidium](https://github.com/Retried/nvidium/tree/19.2/forge) ma na gałęzi `19.2/forge` port Nvidium (LGPL-3.0) z gałęzi `sodium_0.5` na Forge 1.19.2 jako dodatek do tego Embeddium. Na kartach NVIDIA GTX 16xx / RTX (Turing i nowsze) rysuje teren przez mesh shadery, z cullingiem na GPU i dużym zasięgiem. Na innych kartach i przy paczce shaderów wyłącza się sam, a teren rysuje zwykły renderer Embeddium. Własne asynchroniczne BFS Nvidium zostało pominięte, bo to samo robi opcja Embeddium „Async Occlusion Culling”. Embeddium nie ostrzega już o „tainted” instancji z powodu mixinów Nvidium (`nvidium` jest na liście dozwolonych modów w `MixinTaintDetector`), bo jego haki (`ShaderModBridge.isNvidiumEnabled`) są przewidziane właśnie dla niego.
 
 ## Propozycje dalszych zmian
 
