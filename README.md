@@ -8,7 +8,7 @@
 
 ## O tym forku
 
-| | |
+| Typ | Wersja |
 |---|---|
 | Minecraft | 1.19.2 |
 | Forge | 43.3.8 (wersja używana przez Valhelsię 5.3.0) |
