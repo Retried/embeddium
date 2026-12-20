@@ -108,7 +108,7 @@ Kolumna „Źródło” mówi, skąd pochodzi zmiana. „Clean-room” oznacza k
 ### Zamiennik Rubidium Extra
 
 Funkcje Rubidium Extra są w dwóch osobnych modach (MIT), bo Embeddium ma zostać czystym modem wydajnościowym. Oba mają cel `1.19.2-forge` (Forge 43.3.8) i strony w ustawieniach wideo przez wbudowane API Embeddium (`OptionGUIConstructionEvent`), bez Sodium Options API:
-- [SodiumExtras](https://github.com/Retried/SodiumExtras): licznik FPS, pełny ekran bez ramki, wyłączanie mgły i cienia czcionki, wysokość chmur, culling bytów i block entities po odległości, True Darkness, zoom (klawisz C: przytrzymanie, przełączanie lub stały, kółko myszy zmienia przybliżenie, płynne przejście, niższa czułość myszy, opcjonalna kamera kinowa). Zanikanie chunków jest w samym Embeddium (opcja „Chunk Fade-In”), bo wymaga zmiany shadera terenu. Przy pierwszym starcie, gdy nie ma jeszcze `sodiumextras-client.toml`, przejmuje ustawienia z `config/rubidium_extras.toml`, więc Valhelsia wygląda tak samo jak z Rubidium Extra.
+- [SodiumExtras](https://github.com/Retried/SodiumExtras): licznik FPS, pełny ekran bez ramki, wyłączanie mgły i cienia czcionki, wysokość chmur, culling bytów i block entities po odległości, True Darkness, zoom (klawisz C: przytrzymanie, przełączanie lub stały, kółko myszy zmienia przybliżenie, płynne przejście, niższa czułość myszy, opcjonalna kamera kinowa). Od 2.1.0 także strona „Details” z przełącznikami jak w Sodium Extra (animacje tekstur: wszystkie, woda, lawa, ogień, portal, inne bloki; cząsteczki: wszystkie, krople deszczu, niszczenie i kopanie bloków; niebo, gwiazdy, słońce, księżyc; padający deszcz i śnieg; promienie beaconów) oraz opcja „Hide JEI and EMI Until Searching”: listy przedmiotów JEI i EMI są puste, dopóki w ich wyszukiwarce nic nie wpiszesz (spacja pokazuje wszystko); ustawienie jest przejmowane z „Hide JEI Until Searching” w `rubidium_extras.toml`. Szybkich skrzyń i łóżek nie ma, bo robi to Enhanced Block Entities z paczki (patrz „Celowo pominięte”). Zanikanie chunków jest w samym Embeddium (opcja „Chunk Fade-In”), bo wymaga zmiany shadera terenu. Przy pierwszym starcie, gdy nie ma jeszcze `sodiumextras-client.toml`, przejmuje ustawienia z `config/rubidium_extras.toml`, więc Valhelsia wygląda tak samo jak z Rubidium Extra.
 - [SodiumDynamicLights](https://github.com/Retried/SodiumDynamicLights): dynamiczne światło od przedmiotów w ręce, płonących bytów, TNT itd.
 
 Budowanie: najprościej z katalogu tego repo przez `.github/scripts/build-extra-mod.sh <katalog moda> <nazwa>` (tak jak robi to CI). Skrypt buduje jar tego Embeddium i wkłada go do `../sodium-options-api/dist` obok moda, bo publiczne Embeddium 0.3.18.1 dla 1.19.2 nie ma API opcji. Potem w kopii moda zostawia tylko cel 1.19.2 (pozostałe cele wymagają lokalnie budowanego Sodium Options API) i kopiuje gotowy jar do `extra-mods-1.19.2/`. Skrypt zmienia `settings.gradle.kts` w tej kopii, więc użyj osobnego klona.
@@ -129,14 +129,7 @@ Brak otwartych propozycji: wszystkie zostały zrobione albo celowo pominięte.
 
 ### SodiumExtras (zamiennik Rubidium Extra)
 
-Rubidium Extra w Valhelsii miał też szybkie skrzynie, szybkie łóżka i ukrywanie JEI. SodiumExtras ma już dla nich napisy w plikach językowych, ale nie ma implementacji, a import `rubidium_extras.toml` je pomija.
-
-| Trudność | Propozycja | Źródło | Uwagi |
-|---|---|---|---|
-| Łatwa | „Hide JEI Until Searching”: lista przedmiotów JEI ukryta, dopóki pole wyszukiwania jest puste. | Rubidium Extra | Wymaga JEI 11 (1.19.2) jako opcjonalnej zależności. Przejąć ustawienie z `rubidium_extras.toml`. |
-| Średnia | „Use Fast Chests”: skrzynie (także pułapkowe i Ender) rysowane jako zwykła geometria chunka zamiast block entity, kosztem animacji wieka. | Rubidium Extra, FastChest (MIT) | Wymaga modelu bloku dla skrzyni i hooka w budowaniu chunków Embeddium. Przejąć ustawienie z `rubidium_extras.toml`. |
-| Średnia | „Use Fast Beds”: łóżka rysowane jako geometria chunka. | Rubidium Extra | Ten sam mechanizm co szybkie skrzynie. |
-| Średnia | Przełączniki z Sodium Extra: animacje tekstur (woda, lawa, ogień, portal), rodzaje cząsteczek, elementy nieba (gwiazdy, słońce, księżyc), pogoda, promienie beaconów. | pomysł z Sodium Extra (LGPL-3.0) | SodiumExtras jest na MIT, więc własna implementacja zamiast kopiowania kodu. |
+Brak otwartych propozycji: ukrywanie JEI (także EMI) i przełączniki z Sodium Extra są w SodiumExtras 2.1.0 ([PR #5](https://github.com/Retried/SodiumExtras/pull/5)), a szybkie skrzynie i łóżka są celowo pominięte.
 
 SodiumDynamicLights, EntityCulling i Nvidium nie mają nowych propozycji: SodiumDynamicLights ma już źródła światła z plików JSON w formacie LambDynamicLights, EntityCulling dla 1.19.2 ma tick culling, a z Nvidium zostało tylko rysowanie przez `glMultiDrawElementsIndirect` (tabela wyżej).
 
@@ -181,6 +174,7 @@ Sprawdzone i świadomie niewprowadzone, bo w 1.19.2 są niepotrzebne, niemożliw
 | Pomijanie przeliczania lightmapy | BadOptimizations (ISC) | Pokryte przez BadOptimizations dla 1.19.2 zainstalowany w paczce. |
 | Culling ścian między blokami liści | Cull Leaves, MoreCulling | Pokryte przez Cull Leaves dla 1.19.2 zainstalowany w paczce. |
 | Niższy limit FPS w tle (w SodiumExtras) | Dynamic FPS (MIT) | Pokryte przez Dynamic FPS dla 1.19.2 zainstalowany w paczce. |
+| Szybkie skrzynie i łóżka (w SodiumExtras) | Rubidium Extra, FastChest (MIT) | Pokryte przez Enhanced Block Entities 0.13.3 zainstalowany w paczce (rysuje skrzynie, łóżka, znaki, dzwony i shulkery jako modele bloków). Dwa mody podmieniające te same bloki by się gryzły. |
 
 ---
 
