@@ -31,6 +31,14 @@ public interface CommandList extends AutoCloseable {
 
     void deleteBuffer(GlBuffer buffer);
 
+    /**
+     * Commits or releases the physical memory backing a page-aligned range of a sparse buffer
+     * (created with {@link GlBufferStorageFlags#SPARSE}). Requires GL_ARB_sparse_buffer.
+     */
+    default void commitBufferPages(GlBuffer buffer, long offset, long size, boolean commit) {
+        throw new UnsupportedOperationException();
+    }
+
     void deleteVertexArray(GlVertexArray vertexArray);
 
     void flush();

@@ -1,6 +1,7 @@
 package me.jellysquid.mods.sodium.client.gl.buffer;
 
 import me.jellysquid.mods.sodium.client.gl.util.EnumBit;
+import org.lwjgl.opengl.ARBSparseBuffer;
 import org.lwjgl.opengl.GL30C;
 import org.lwjgl.opengl.GL44C;
 
@@ -9,7 +10,9 @@ public enum GlBufferStorageFlags implements EnumBit {
     MAP_READ(GL30C.GL_MAP_READ_BIT),
     MAP_WRITE(GL30C.GL_MAP_WRITE_BIT),
     CLIENT_STORAGE(GL44C.GL_CLIENT_STORAGE_BIT),
-    COHERENT(GL44C.GL_MAP_COHERENT_BIT);
+    COHERENT(GL44C.GL_MAP_COHERENT_BIT),
+    /** Only virtual address space is reserved, pages are committed with {@code glBufferPageCommitmentARB}. Needs GL_ARB_sparse_buffer. */
+    SPARSE(ARBSparseBuffer.GL_SPARSE_STORAGE_BIT_ARB);
 
     private final int bits;
 

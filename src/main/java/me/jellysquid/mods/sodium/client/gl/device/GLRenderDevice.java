@@ -119,6 +119,13 @@ public class GLRenderDevice implements RenderDevice {
         }
 
         @Override
+        public void commitBufferPages(GlBuffer buffer, long offset, long size, boolean commit) {
+            this.bindBuffer(GlBufferTarget.COPY_WRITE_BUFFER, buffer);
+
+            ARBSparseBuffer.glBufferPageCommitmentARB(GlBufferTarget.COPY_WRITE_BUFFER.getTargetParameter(), offset, size, commit);
+        }
+
+        @Override
         public void deleteBuffer(GlBuffer buffer) {
             if (buffer.getActiveMapping() != null) {
                 this.unmap(buffer.getActiveMapping());

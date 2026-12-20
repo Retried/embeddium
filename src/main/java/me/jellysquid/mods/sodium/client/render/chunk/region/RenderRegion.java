@@ -3,9 +3,11 @@ package me.jellysquid.mods.sodium.client.render.chunk.region;
 import it.unimi.dsi.fastutil.objects.Reference2ReferenceOpenHashMap;
 import me.jellysquid.mods.sodium.client.SodiumClientMod;
 import me.jellysquid.mods.sodium.client.gl.arena.GlBufferArena;
+import me.jellysquid.mods.sodium.client.gl.arena.SparseBufferPages;
 import me.jellysquid.mods.sodium.client.gl.arena.staging.StagingBuffer;
 import me.jellysquid.mods.sodium.client.gl.buffer.GlBuffer;
 import me.jellysquid.mods.sodium.client.gl.device.CommandList;
+import me.jellysquid.mods.sodium.client.gl.device.RenderDevice;
 import me.jellysquid.mods.sodium.client.gl.tessellation.GlTessellation;
 import me.jellysquid.mods.sodium.client.gui.SodiumGameOptions;
 import me.jellysquid.mods.sodium.client.render.SodiumWorldRenderer;
@@ -256,6 +258,10 @@ public class RenderRegion {
     }
 
     public void update(CommandList commandList) {
+        if (this.resources != null) {
+            this.resources.update(commandList);
+        }
+
         if (this.resources != null && this.resources.shouldDelete()) {
             this.resources.delete(commandList);
             this.resources = null;
@@ -280,8 +286,18 @@ public class RenderRegion {
             } else {
                 stride = ChunkMeshFormats.VANILLA_LIKE.getVertexFormat().getStride();
             }
-            this.geometryArena = new GlBufferArena(commandList, REGION_SIZE * 756, stride, stagingBuffer);
-            this.indexArena = new GlBufferArena(commandList, (REGION_SIZE * 378) / 4 * 6, 4, stagingBuffer);
+            boolean sparse = useSparseBuffers();
+            this.geometryArena = new GlBufferArena(commandList, REGION_SIZE * 756, stride, stagingBuffer, sparse);
+            this.indexArena = new GlBufferArena(commandList, (REGION_SIZE * 378) / 4 * 6, 4, stagingBuffer, sparse);
+        }
+
+        private static boolean useSparseBuffers() {
+            return SodiumClientMod.options().advanced.useSparseBuffers && SparseBufferPages.isSupported(RenderDevice.INSTANCE);
+        }
+
+        public void update(CommandList commandList) {
+            this.geometryArena.update(commandList);
+            this.indexArena.update(commandList);
         }
 
         public void updateTessellation(CommandList commandList, GlTessellation tessellation) {
