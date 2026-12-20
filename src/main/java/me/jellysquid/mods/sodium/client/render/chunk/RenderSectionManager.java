@@ -1065,6 +1065,22 @@ public class RenderSectionManager {
         return this.renderLists;
     }
 
+    /**
+     * Embeddium: describes the state of one section, for the automated test log when a test area is not built in time.
+     */
+    public String describeSection(int x, int y, int z) {
+        var section = this.getRenderSection(x, y, z);
+        if (section == null) {
+            var tracker = me.jellysquid.mods.sodium.client.render.chunk.map.ChunkTrackerHolder.get(this.world);
+            return "no render section (chunk " + x + "," + z + " ready on client: " + tracker.getReadyChunks().contains(net.minecraft.world.level.ChunkPos.asLong(x, z)) + ")";
+        }
+        return "built " + section.isBuilt() + ", disposed " + section.isDisposed() + ", pending " + section.getPendingUpdate()
+                + ", job " + (section.getBuildCancellationToken() != null) + ", last visible frame " + section.getLastVisibleFrame()
+                + ", last replayed frame " + section.getLastReplayedFrame() + ", last updated frame " + this.lastUpdatedFrame
+                + ", needs update " + this.needsUpdate + ", async culler " + (this.asyncOcclusionCuller != null)
+                + ", gpu culler " + (this.gpuOcclusionCuller != null);
+    }
+
     public boolean isSectionBuilt(int x, int y, int z) {
         var section = this.getRenderSection(x, y, z);
         return section != null && section.isBuilt();

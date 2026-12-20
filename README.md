@@ -12,7 +12,7 @@
 |---|---|
 | Minecraft | 1.19.2 |
 | Forge | 43.3.8 (wersja używana przez Valhelsię 5.3.0) |
-| Wersja moda | 0.3.38 |
+| Wersja moda | 0.3.39 |
 | Gałąź | `19.2/modernized` (zmiany na bazie Embeddium 0.3.31 dla 1.19.2) |
 | Licencja | LGPL-3.0, tak jak oryginał |
 
@@ -75,6 +75,7 @@ Kolumna „Źródło” mówi, skąd pochodzi zmiana. „Clean-room” oznacza k
 | Bloki ze śniegiem z Snow! Real Magic (0.3.35) | Snow! Real Magic rysuje zaśnieżone bloki (np. półpłytki, schody, płoty pod śniegiem) przez mixin do klasy Rubidium, której Embeddium już nie ma. Takie bloki nie rysowały się wcale, a mimo to zasłaniały sąsiednie ściany, więc przez nie było widać jaskinie („x-ray”). Embeddium wywołuje teraz renderowanie Snow! Real Magic sam. | własna |
 | Połączone tekstury z Connectedness (0.3.35) | Connectedness (port Continuity) rysuje połączone tekstury, np. szkła, przez Fabric Rendering API z moda Reforgium. Reforgium podpina się pod klasy Rubidium, których Embeddium już nie ma, więc szkło rysowało się bez połączeń. Embeddium uruchamia teraz takie modele samo, przez publiczne API FRAPI, i rysuje ich czworokąty zwykłą ścieżką. | własna |
 | Biomy dla Connectedness (0.3.35) | Connectedness odczytuje biom bloku podczas budowania chunka przez metodę `WorldSlice.getBiomeAccess()` z Rubidium, szukaną refleksją. W Embeddium jej nie było, więc połączone tekstury ograniczone do biomów (`biomes=` w paczkach zasobów) nie dostawały żadnego biomu. Embeddium ma teraz tę metodę i zwraca biom z kopii danych chunka. | własna |
+| Woda przy dużym spadkoroślu (0.3.39) | Obejście MC-227038: duży spadkorośl był rejestrowany jako blok zasłaniający, choć liść zakrywa tylko część bloku, więc ściany sąsiadów (najbardziej widać to przy wodzie wokół zalanego spadkorośla) były pomijane i w wodzie robiły się dziury. Spadkorośl nie zasłania już sąsiednich ścian (nie zmienia to światła). Wyłączenie: `mixin.workarounds.big_dripleaf_occlusion=false` w `config/embeddium-mixins.properties`. | pomysł z Sodium `5088562` (PolyForm), kod własny |
 | Czytelny błąd przy złej wersji | `mods.toml` wymaga `minecraft [1.19.2]` i `forge [43.3.8,)`, więc zła wersja daje komunikat zamiast crasha. | własna |
 
 ### Opcje i interfejs
@@ -83,6 +84,7 @@ Kolumna „Źródło” mówi, skąd pochodzi zmiana. „Clean-room” oznacza k
 |---|---|---|
 | „Use Smooth Entity Lighting” | Nowa opcja (Jakość, domyślnie wyłączona). Oświetlenie bytów i obrazów zmienia się płynnie przy przechodzeniu między blokami. | Embeddium 1.16.5 |
 | „Chunk Fade-In” | Nowa opcja (Jakość, domyślnie wyłączona), odpowiednik „Chunk Fade In Quality” z Rubidium Extra (Valhelsia miała tam FANCY). Nowo wczytane chunki wyłaniają się z koloru mgły zamiast pojawiać się nagle: Fast to krótkie liniowe przejście (0,3 s), Fancy dłuższe i wygładzone (0,75 s). Działa tylko przy pierwszym zbudowaniu sekcji, więc stawianie bloków niczego nie miga. Gdy opcja jest wyłączona, shader terenu jest taki sam jak wcześniej. | własna, wzorowana na Rubidium Extra |
+| „Use Spherical Fog” (0.3.39) | Nowa opcja (Jakość, domyślnie wyłączona). Mgła na granicy zasięgu renderowania jest liczona po prawdziwej odległości od kamery (kuliście) zamiast walcowo, więc przy patrzeniu w górę i w dół (np. z góry, w wąwozie) nie widać płaskiej „ściany” mgły. Teren daleko nad i pod graczem zanika trochę wcześniej. Mgła pod wodą i w lawie się nie zmienia. Kod: `ChunkShaderFogComponent`. | pomysł z Sodium `84488d8` (PolyForm), kod własny (przez uniform `u_FogShape`, bez osobnego wariantu shadera) |
 | Tryb edycji suwaków | Enter na zaznaczonym suwaku włącza tryb edycji (suwak dostaje obwódkę), w którym wartość zmieniają też strzałki góra/dół. Shift + kółko myszy nad suwakiem zmienia wartość o jeden krok, samo kółko dalej przewija stronę. Strzałki lewo/prawo działają jak wcześniej. | TexTrue's Embeddium Options (MIT, `licenses/rso.txt`) |
 | Więcej statystyk w F3 | Liczba widocznych sekcji (w tym z geometrią) i regionów oraz czas przejścia BFS widoczności (ostatni i średni), obok istniejącej linii z pamięcią GPU na geometrię terenu. Ułatwia szukanie przyczyn spadków FPS w dużych paczkach. | pomysł z Nvidium |
 | Ukryta zakładka „Shader Packs...” | Moduł paczek shaderów jest wyłączony: zakładka otwierająca Oculusa/Iris nie pojawia się w ustawieniach wideo (`ENABLE_SHADER_PACK_BUTTON` w `EmbeddiumVideoOptionsScreen`). Propozycje związane z shaderami są w sekcji „Odłożone i celowo pominięte”. | własna |
@@ -96,6 +98,7 @@ Kolumna „Źródło” mówi, skąd pochodzi zmiana. „Clean-room” oznacza k
 | CI dla pull requestów | Testy w grze i jar jako artefakt także dla pull requestów. | własna |
 | Test zgodności `compat-test` | Testy w grze z modami z Valhelsii 5 (Create 0.5.1.a + Flywheel 0.6.8.a, Immersive Engineering, Supplementaries + Moonlight, Quark + AutoRegLib) w wersjach 1.19.2 Forge z Modrinth, przypiętych po ID wersji. Nowsze Create wymaga Flywheela 0.6.9+, który jest tylko wewnątrz jara Create i nie działa w środowisku dev. Uruchamiane są tylko testy Embeddium (testy logiki innych modów, np. Create, są pomijane), a przy błędzie ładowania test kończy się od razu i pokazuje przyczynę w adnotacji. Lokalnie: `./gradlew runGameTestCiClient -Pembeddium.compat_test`. | własna |
 | `compat-test` z modami dodatkowymi | Buduje też SodiumExtras i SodiumDynamicLights (gałąź `main`, przy ręcznym uruchomieniu można podać inne) dla 1.19.2 na jarze tego Embeddium (`.github/scripts/build-extra-mod.sh`) i uruchamia testy w grze razem z nimi i z modami Valhelsii. | własna |
+| Stabilne testy w grze (0.3.39) | Testy startowały zaraz po wejściu do świata, gdy serwer jeszcze oświetlał i wysyłał chunki, a potem każdy test blokował wątek serwera, czekając na klienta. Chunki obok dalszych obszarów testowych potrafiły więc nie dotrzeć przed upływem 30 s i ostatni test losowo kończył się błędem „not built” (`testGpuOcclusionCulling` w `build-snapshot`, `build-release` i `compat-test`). Teraz testy zaczynają się dopiero, gdy klient ma gotowe wszystkie chunki pod obszarami testów (najwyżej 60 s), a czekanie w teście przez `managedBlock` pozwala serwerowi dalej obsługiwać pakiety. Przy przekroczeniu czasu log pokazuje stan każdej niezbudowanej sekcji i jej sąsiadów. | własna |
 | Wydania z tagów | Wypchnięcie taga (np. `0.3.33-mc1.19.2`) buduje jar release bez sufiksu beta, uruchamia testy w grze i tworzy GitHub Release z jarem. Workflow można też uruchomić ręcznie dla istniejącego taga. Stary krok `publishMods` (publikacja na CurseForge/Modrinth oryginału) został usunięty. | własna |
 
 ### Zamiennik Rubidium Extra
@@ -120,9 +123,6 @@ Trudność: **Łatwa** to kilka-kilkanaście linii w jednym miejscu, **Średnia*
 
 | Trudność | Propozycja | Źródło | Uwagi |
 |---|---|---|---|
-| Łatwa | Sprawdzać byty z frustum przed sprawdzaniem widocznych sekcji, także bardzo duże byty, które dziś są zawsze rysowane (`TODO` w `SodiumWorldRenderer.isEntityVisible`). | Sodium `aa9d23a` (PolyForm), clean-room | Tańszy test odrzuca większość bytów za kamerą bez przeglądania sekcji. |
-| Łatwa | Opcja „Use Spherical Render Fog”: mgła na granicy zasięgu liczona kuliście zamiast walcowo, więc nie widać „ściany” mgły przy patrzeniu w górę i w dół. | Sodium `84488d8` (PolyForm), clean-room | Embeddium już przekazuje kształt mgły do shadera (`u_FogShape`), wystarczy podmienić go przy mgle terenu. |
-| Łatwa | Poprawka MC-227038 (błędy wyglądu dużego spadkorośla z wodą). | Sodium `5088562` (PolyForm), clean-room | Najpierw sprawdzić, czy błąd występuje w 1.19.2. |
 | Średnia | Zastąpić przełącznik „Always Defer Chunk Updates” trybami jak w nowym Sodium (zawsze odkładaj, czekaj najwyżej klatkę, nie odkładaj). | Sodium 0.6 „Chunk Updates” (PolyForm), clean-room | Pozwala wybrać między płynnością a brakiem dziur przy szybkim ruchu i stawianiu bloków. |
 | Trudna | Sortowanie przezroczystości jak w Sodium 0.6: sortowanie topologiczne zamiast po odległości, dzielenie przecinających się quadów i opcja „Block Transparency Limits”. | Sodium 0.6 (PolyForm), clean-room | Usuwa błędną kolejność szkła, wody i lodu z niektórych kątów. Duża, osobna część kodu budowania chunków. |
 | Trudna | Occlusion culling na GPU bez odczytu na CPU: karta sama filtruje listę rysowania przez `glMultiDrawElementsIndirect`. | pomysł z Nvidium (LGPL-3.0) | Usuwa opóźnienie o klatkę lub dwie obecnej opcji „GPU Occlusion Culling”, ale wymaga przepisania ścieżki rysowania terenu. Warto wrócić, jeśli opóźnienie będzie widoczne w grze. |
@@ -160,6 +160,7 @@ Sprawdzone i świadomie niewprowadzone, bo w 1.19.2 są niepotrzebne, niemożliw
 
 | Propozycja | Źródło | Powód |
 |---|---|---|
+| Sprawdzanie bytów z frustum przed widocznymi sekcjami | Sodium `aa9d23a` (PolyForm) | Na 1.19.2 już tak jest: `EntityRendererMixin` wywołuje sprawdzanie sekcji dopiero po teście frustum z vanilla, więc byty za kamerą (także bardzo duże) są odrzucane tanim testem. Zmieniony tylko nieaktualny komentarz `TODO` w `SodiumWorldRenderer.isEntityVisible`. |
 | Nowe API opcji z Embeddium 1.0 | Embeddium 1.0 | To głównie przeniesienie tych samych klas opcji z `me.jellysquid.mods.sodium.client.gui.options` do `org.embeddedt.embeddium.api.options`. Na 1.19.2 zepsułoby to wszystkie dodatki zbudowane pod obecne API (w tym SodiumExtras i SodiumDynamicLights), a nie daje nowych możliwości: zdarzenia `OptionGUIConstructionEvent`, `OptionPageConstructionEvent` i `OptionGroupConstructionEvent` już tu są. |
 | Pozycje w vertex buffer writerze | Embeddium 1.21 | Poprawiany kod (API `BufferBuilder` z 1.21) nie istnieje w 1.19.2. |
 | Flush chunk vertex consumerów | Embeddium 1.21 | Poprawiany kod nie istnieje w 1.19.2. |

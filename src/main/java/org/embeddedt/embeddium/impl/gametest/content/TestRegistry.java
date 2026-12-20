@@ -1,6 +1,8 @@
 package org.embeddedt.embeddium.impl.gametest.content;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.SectionPos;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.client.gui.screens.*;
 import net.minecraft.client.renderer.block.BlockModelShaper;
 import net.minecraft.client.resources.model.BakedModel;
@@ -174,11 +176,64 @@ public class TestRegistry {
         }
 
         private static MultipleTestTracker testTracker;
+        private static boolean testsStarted;
+
+        // Test areas are placed in a row along +X from the batch origin, 13 blocks apart (9 wide + spacing)
+        private static final int TEST_AREA_SPACING = 13;
+        // At most this long after joining, the tests start even if the client still misses chunks (logged)
+        private static final long CHUNK_WARMUP_TIMEOUT_NANOS = java.util.concurrent.TimeUnit.SECONDS.toNanos(60);
+
+        private static boolean levelReceived;
+        private static long levelReceivedAt;
+        private static volatile boolean clientChunksReady;
+
+        /**
+         * The tests start right after joining a fresh world, while the server is still lighting and sending chunks.
+         * Each test then holds the server thread while it waits for the client, so chunks next to the farther test
+         * areas could arrive only after the wait timed out (random "not built" failures of the last test). Wait on the
+         * client until every chunk under the test areas is ready to build, with the server running normally.
+         */
+        @SubscribeEvent
+        public static void onClientTick(TickEvent.ClientTickEvent event) {
+            if (event.phase != TickEvent.Phase.END || !IS_AUTOMATED_TEST_RUN || clientChunksReady) {
+                return;
+            }
+            var level = Minecraft.getInstance().level;
+            if (level == null) {
+                return;
+            }
+            var ready = me.jellysquid.mods.sodium.client.render.chunk.map.ChunkTrackerHolder.get(level).getReadyChunks();
+            int maxBlockX = TEST_AREA_SPACING * Math.max(0, EMBEDDIUM_TEST_FUNCTIONS.size() - 1) + 9;
+            int maxChunkX = SectionPos.blockToSectionCoord(maxBlockX + 1);
+            // camera at z = 4, areas at z 0..8; one chunk margin to the north because a test area's bounds are padded
+            for (int x = -1; x <= maxChunkX; x++) {
+                for (int z = -1; z <= 0; z++) {
+                    if (!ready.contains(ChunkPos.asLong(x, z))) {
+                        return;
+                    }
+                }
+            }
+            clientChunksReady = true;
+        }
 
         @SubscribeEvent
         public static void onServerTick(TickEvent.ServerTickEvent event) {
             if(event.phase == TickEvent.Phase.START) {
-                if(LATCH.tryAcquire()) {
+                if(!levelReceived && LATCH.tryAcquire()) {
+                    levelReceived = true;
+                    levelReceivedAt = System.nanoTime();
+                }
+                if(levelReceived && testTracker == null && !testsStarted) {
+                    boolean timedOut = System.nanoTime() - levelReceivedAt > CHUNK_WARMUP_TIMEOUT_NANOS;
+                    if (!clientChunksReady && !timedOut) {
+                        return;
+                    }
+                    if (!clientChunksReady) {
+                        LOGGER.warn("Client still misses chunks under the test areas, starting the tests anyway");
+                    } else {
+                        LOGGER.info("Client has all chunks under the test areas after {} ms", (System.nanoTime() - levelReceivedAt) / 1_000_000L);
+                    }
+                    testsStarted = true;
                     // Liftoff
                     Collection<GameTestInfo> collection = GameTestRunner.runTestBatches(
                             // Only our own tests: other mods (e.g. Create) ship game tests of their own logic, which are

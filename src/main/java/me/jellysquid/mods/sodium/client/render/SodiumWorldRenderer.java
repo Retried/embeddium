@@ -599,7 +599,8 @@ public class SodiumWorldRenderer {
         // bail on very large entities to avoid checking many sections
         double entityVolume = (box.maxX - box.minX) * (box.maxY - box.minY) * (box.maxZ - box.minZ);
         if (entityVolume > MAX_ENTITY_CHECK_VOLUME) {
-            // TODO: do a frustum check instead, even large entities aren't visible if they're outside the frustum
+            // No frustum check needed here: EntityRendererMixin only calls this after vanilla's frustum test passed,
+            // so large entities outside the frustum are already culled
             return true;
         }
 
@@ -669,6 +670,10 @@ public class SodiumWorldRenderer {
 
     public Collection<String> getDebugStrings() {
         return this.renderSectionManager.getDebugStrings();
+    }
+
+    public String describeSection(int x, int y, int z) {
+        return this.renderSectionManager.describeSection(x, y, z);
     }
 
     public boolean isSectionReady(int x, int y, int z) {
