@@ -126,7 +126,7 @@ public class EmbeddiumGameTests {
     }
 
     /**
-     * Turns on asynchronous occlusion culling, reloads the renderer and checks that the render lists are filled from
+     * Turns on asynchronous occlusion culling (no renderer reload needed) and checks that the render lists are filled from
      * the cull thread without errors, then restores the option.
      */
     @GameTest(timeoutTicks = 600)
@@ -147,18 +147,16 @@ public class EmbeddiumGameTests {
                         }
                         if (stage.get() == 0) {
                             SodiumClientMod.options().performance.useAsyncOcclusionCulling = true;
-                            Minecraft.getInstance().levelRenderer.allChanged();
                             stage.set(1);
                             return;
                         }
                         int state = renderer.getAsyncOcclusionCullingState();
-                        if (state != 1) {
-                            failure.set(state == 0 ? "renderer did not start the async culler" : "an async search failed, see log");
-                        } else if (renderer.getVisibleChunkCount() == 0) {
-                            return; // nothing drawn from the cull thread yet
+                        if (state == 0 || renderer.getVisibleChunkCount() == 0) {
+                            return; // culler starts on the next frame, or nothing drawn from the cull thread yet
+                        } else if (state != 1) {
+                            failure.set("an async search failed, see log");
                         }
                         SodiumClientMod.options().performance.useAsyncOcclusionCulling = originalValue;
-                        Minecraft.getInstance().levelRenderer.allChanged();
                         stage.set(2);
                     } finally {
                         pending.set(false);

@@ -188,6 +188,39 @@ public class TestUtils {
             throw new RuntimeException(e);
         }
 
-        waitForConditionMetOnClient(() -> isAABBLoaded(bounds));
+        try {
+            waitForConditionMetOnClient(() -> isAABBLoaded(bounds));
+        } catch (RuntimeException e) {
+            logUnbuiltSections(bounds);
+            throw e;
+        }
+    }
+
+    /**
+     * Logs which sections of a test area are not built yet, with the camera and the renderer's F3 lines, so a timeout
+     * in CI can be understood from the log.
+     */
+    private static void logUnbuiltSections(AABB bounds) {
+        Minecraft.getInstance().submit(() -> {
+            var mc = Minecraft.getInstance();
+            var camera = mc.gameRenderer.getMainCamera();
+            LOGGER.error("Test area {} not built. Camera at {} (pitch {}, yaw {}), flawless frames {}", bounds, camera.getPosition(),
+                    camera.getXRot(), camera.getYRot(), org.embeddedt.embeddium.util.sodium.FlawlessFrames.isActive());
+            var renderer = me.jellysquid.mods.sodium.client.render.SodiumWorldRenderer.instanceNullable();
+            if (renderer == null) {
+                LOGGER.error("No Embeddium renderer");
+                return;
+            }
+            for (int x = SectionPos.posToSectionCoord(bounds.minX - 0.5D); x <= SectionPos.posToSectionCoord(bounds.maxX + 0.5D); x++) {
+                for (int z = SectionPos.posToSectionCoord(bounds.minZ - 0.5D); z <= SectionPos.posToSectionCoord(bounds.maxZ + 0.5D); z++) {
+                    for (int y = SectionPos.posToSectionCoord(bounds.minY - 0.5D); y <= SectionPos.posToSectionCoord(bounds.maxY + 0.5D); y++) {
+                        if (!renderer.isSectionReady(x, y, z)) {
+                            LOGGER.error("Section {} {} {} not built", x, y, z);
+                        }
+                    }
+                }
+            }
+            LOGGER.error("Renderer: {}", renderer.getDebugStrings());
+        }).join();
     }
 }

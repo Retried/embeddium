@@ -90,7 +90,8 @@ public class RenderSectionManager {
     private final OcclusionCuller occlusionCuller;
 
     // Embeddium: null unless the "async occlusion culling" option was on when this renderer was created
-    private final @Nullable AsyncOcclusionCuller asyncOcclusionCuller;
+    // (created and shut down when the option changes, so changing it needs no renderer reload)
+    private @Nullable AsyncOcclusionCuller asyncOcclusionCuller;
 
     // Embeddium: null unless the "GPU occlusion culling" option is on (and supported). Created and deleted when the
     // option changes, so changing it needs no renderer reload.
@@ -140,9 +141,7 @@ public class RenderSectionManager {
 
         this.renderLists = SortedRenderLists.empty();
         this.occlusionCuller = new OcclusionCuller(Long2ReferenceMaps.unmodifiable(this.sectionByPosition), this.world);
-        this.asyncOcclusionCuller = SodiumClientMod.options().performance.useAsyncOcclusionCulling
-                ? new AsyncOcclusionCuller(Long2ReferenceMaps.unmodifiable(Long2ReferenceMaps.synchronize(this.sectionByPosition, this.sectionByPositionLock)), this.world)
-                : null;
+        this.asyncOcclusionCuller = SodiumClientMod.options().performance.useAsyncOcclusionCulling ? this.createAsyncOcclusionCuller() : null;
 
         this.rebuildLists = new EnumMap<>(ChunkUpdateType.class);
 
@@ -311,7 +310,36 @@ public class RenderSectionManager {
         }
     }
 
+    private AsyncOcclusionCuller createAsyncOcclusionCuller() {
+        return new AsyncOcclusionCuller(Long2ReferenceMaps.unmodifiable(Long2ReferenceMaps.synchronize(this.sectionByPosition, this.sectionByPositionLock)), this.world);
+    }
+
+    private boolean asyncOcclusionCullerOutdated() {
+        return SodiumClientMod.options().performance.useAsyncOcclusionCulling != (this.asyncOcclusionCuller != null);
+    }
+
+    /**
+     * Embeddium: starts or stops the asynchronous occlusion culler to follow the option. The cull thread only writes the
+     * per-search scratch state of sections, so switching between the two paths only needs a new search.
+     */
+    private void updateAsyncOcclusionCuller() {
+        if (!this.asyncOcclusionCullerOutdated()) {
+            return;
+        }
+
+        if (this.asyncOcclusionCuller != null) {
+            this.asyncOcclusionCuller.shutdown();
+            this.asyncOcclusionCuller = null;
+        } else {
+            this.asyncOcclusionCuller = this.createAsyncOcclusionCuller();
+        }
+
+        this.needsUpdate = true;
+    }
+
     private void createTerrainRenderList(Camera camera, Viewport viewport, int frame, boolean spectator) {
+        this.updateAsyncOcclusionCuller();
+
         if (this.asyncOcclusionCuller != null) {
             this.createTerrainRenderListAsync(this.asyncOcclusionCuller, camera, viewport, frame, spectator);
             return;
@@ -766,7 +794,7 @@ public class RenderSectionManager {
 
     public boolean needsUpdate() {
         // Embeddium: with async culling, keep updating until the cull thread's newest search has been taken
-        return this.needsUpdate || (this.asyncOcclusionCuller != null && this.asyncOcclusionCuller.hasPendingWork());
+        return this.needsUpdate || this.asyncOcclusionCullerOutdated() || (this.asyncOcclusionCuller != null && this.asyncOcclusionCuller.hasPendingWork());
     }
 
     public ChunkBuilder getBuilder() {
@@ -777,6 +805,7 @@ public class RenderSectionManager {
         if (this.asyncOcclusionCuller != null) {
             // stop the cull thread first, it reads the sections that are deleted below
             this.asyncOcclusionCuller.shutdown();
+            this.asyncOcclusionCuller = null;
         }
 
         this.builder.shutdown(); // stop all the workers, and cancel any tasks
