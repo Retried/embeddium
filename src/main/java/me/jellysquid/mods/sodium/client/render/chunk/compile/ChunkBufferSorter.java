@@ -103,6 +103,19 @@ public class ChunkBufferSorter {
 
         float[] centers = chunkData.centers();
         int quadCount = centers.length / 3;
+
+        if (chunkData.fixedOrder() != null) {
+            // Embeddium: one order that is correct from every camera position
+            return generateIndexBuffer(indexBuffer, chunkData.fixedOrder());
+        }
+
+        if (chunkData.graph() != null && chunkData.graph().getQuadCount() == quadCount) {
+            // Embeddium: topological sort of the quads the camera can see
+            int[] order = new int[quadCount];
+            chunkData.graph().sort(centers, x, y, z, order);
+            return generateIndexBuffer(indexBuffer, order);
+        }
+
         int[] indicesArray = new int[quadCount];
         float[] distanceArray = new float[quadCount];
         boolean isStatic = chunkData.level() == TranslucentQuadAnalyzer.Level.STATIC;

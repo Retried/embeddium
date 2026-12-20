@@ -13,6 +13,7 @@ public class ChunkJobTyped<TASK extends ChunkBuilderTask<OUTPUT>, OUTPUT>
 
     private volatile boolean cancelled;
     private volatile boolean started;
+    private volatile boolean finished;
 
     ChunkJobTyped(TASK task, Consumer<ChunkJobResult<OUTPUT>> consumer) {
         this.task = task;
@@ -31,6 +32,14 @@ public class ChunkJobTyped<TASK extends ChunkBuilderTask<OUTPUT>, OUTPUT>
 
     @Override
     public void execute(ChunkBuildContext context) {
+        try {
+            this.run(context);
+        } finally {
+            this.finished = true;
+        }
+    }
+
+    private void run(ChunkBuildContext context) {
         // Task was cancelled before starting
         if (this.cancelled) {
             return;
@@ -64,5 +73,11 @@ public class ChunkJobTyped<TASK extends ChunkBuilderTask<OUTPUT>, OUTPUT>
     @Override
     public boolean isStarted() {
         return this.started;
+    }
+
+    @Override
+    public boolean isDone() {
+        // a job cancelled before it started is never run, so it is done as well
+        return this.finished || (this.cancelled && !this.started);
     }
 }

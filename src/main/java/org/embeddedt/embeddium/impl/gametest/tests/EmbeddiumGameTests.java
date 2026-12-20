@@ -74,6 +74,48 @@ public class EmbeddiumGameTests {
     }
 
     /**
+     * Two translucent quads that cut through each other are split before encoding, and the encoded vertex data and
+     * the sort state match the split quads.
+     */
+    @GameTest
+    public static void testTranslucentQuadSplitting(GameTestHelper helper) {
+        var vertexType = me.jellysquid.mods.sodium.client.render.chunk.vertex.format.ChunkMeshFormats.COMPACT;
+        var builder = new me.jellysquid.mods.sodium.client.render.chunk.vertex.builder.ChunkMeshBufferBuilder(vertexType, 1024, true);
+        var material = me.jellysquid.mods.sodium.client.render.chunk.terrain.material.DefaultMaterials.TRANSLUCENT;
+        try {
+            builder.start(0);
+            // a quad in the plane z = 8 and one in the plane x = 8, crossing at the center of the section
+            builder.push(quad(4, 4, 8, 12, 4, 8, 12, 12, 8, 4, 12, 8), material);
+            builder.push(quad(8, 4, 12, 8, 4, 4, 8, 12, 4, 8, 12, 12), material);
+            var sortState = builder.getSortState();
+            int vertices = builder.count();
+            // the first quad is cut in two by the plane of the second; each half is then on one side of the second
+            // quad, so the second quad stays whole
+            assertTrue(vertices == 12, "Expected the first quad to be split in two, got " + vertices + " vertices");
+            assertTrue(builder.slice().remaining() == vertices * vertexType.getVertexFormat().getStride(), "Encoded vertex data does not match the split quads");
+            assertTrue(sortState != null && sortState.centers().length == 3 * 3, "Sort state does not describe the split quads");
+            assertTrue(sortState.level() != org.embeddedt.embeddium.render.chunk.sorting.TranslucentQuadAnalyzer.Level.NONE, "Crossing quads were not sorted");
+        } finally {
+            builder.destroy();
+        }
+        helper.succeed();
+    }
+
+    private static me.jellysquid.mods.sodium.client.render.chunk.vertex.format.ChunkVertexEncoder.Vertex[] quad(float... p) {
+        var vertices = me.jellysquid.mods.sodium.client.render.chunk.vertex.format.ChunkVertexEncoder.Vertex.uninitializedQuad();
+        for (int i = 0; i < 4; i++) {
+            vertices[i].x = p[i * 3];
+            vertices[i].y = p[i * 3 + 1];
+            vertices[i].z = p[i * 3 + 2];
+            vertices[i].color = 0x80FFFFFF;
+            vertices[i].u = 0.5f;
+            vertices[i].v = 0.5f;
+            vertices[i].light = 0x00F000F0;
+        }
+        return vertices;
+    }
+
+    /**
      * MC-227038 workaround: the big dripleaf must not hide the faces of its neighbors (e.g. the water around it).
      */
     @GameTest
