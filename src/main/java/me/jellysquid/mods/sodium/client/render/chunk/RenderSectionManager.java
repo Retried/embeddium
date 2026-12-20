@@ -540,6 +540,13 @@ public class RenderSectionManager {
         RenderDevice device = RenderDevice.INSTANCE;
         CommandList commandList = device.createCommandList();
 
+        if (this.chunkRenderer instanceof DefaultChunkRenderer defaultRenderer) {
+            // Embeddium: hide the draws of sections that the GPU found occluded, without reading the result back
+            var culler = this.gpuOcclusionCuller;
+            defaultRenderer.setGpuOcclusionCuller(culler != null && culler.getMode() == GpuOcclusionCuller.Mode.GPU_DRIVEN &&
+                    canUseGpuOcclusion() ? culler : null);
+        }
+
         this.chunkRenderer.render(matrices, commandList, this.renderLists, pass, new CameraTransform(x, y, z));
 
         commandList.flush();

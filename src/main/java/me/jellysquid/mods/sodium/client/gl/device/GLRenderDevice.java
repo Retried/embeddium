@@ -286,6 +286,13 @@ public class GLRenderDevice implements RenderDevice {
         }
 
         @Override
+        public void multiDrawElementsIndirect(long indirectOffset, int drawCount, int stride, GlIndexType indexType) {
+            GlPrimitiveType primitiveType = GLRenderDevice.this.activeTessellation.getPrimitiveType();
+
+            GL43C.glMultiDrawElementsIndirect(primitiveType.getId(), indexType.getFormatId(), indirectOffset, drawCount, stride);
+        }
+
+        @Override
         public void endTessellating() {
             GLRenderDevice.this.activeTessellation.unbind(GLRenderDevice.this.commandList);
             GLRenderDevice.this.activeTessellation = null;

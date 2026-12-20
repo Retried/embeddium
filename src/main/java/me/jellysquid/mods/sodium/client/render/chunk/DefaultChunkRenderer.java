@@ -27,6 +27,11 @@ import me.jellysquid.mods.sodium.client.render.viewport.CameraTransform;
 import me.jellysquid.mods.sodium.client.util.BitwiseMath;
 import org.lwjgl.system.MemoryUtil;
 import java.util.Iterator;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import me.jellysquid.mods.sodium.client.render.chunk.occlusion.GpuCulledDrawCommands;
+import me.jellysquid.mods.sodium.client.render.chunk.occlusion.GpuOcclusionCuller;
+import org.jetbrains.annotations.Nullable;
 
 public class DefaultChunkRenderer extends ShaderChunkRenderer {
     private final MultiDrawBatch batch;
@@ -37,6 +42,11 @@ public class DefaultChunkRenderer extends ShaderChunkRenderer {
 
     private boolean isIndexedPass;
 
+    // Embeddium: set for each pass while GPU-driven occlusion culling is active
+    private @Nullable GpuOcclusionCuller gpuOcclusionCuller;
+    private final ObjectArrayList<RenderRegion> indirectRegions = new ObjectArrayList<>();
+    private final IntArrayList indirectRanges = new IntArrayList();
+
     public DefaultChunkRenderer(RenderDevice device, ChunkVertexType vertexType) {
         super(device, vertexType);
 
@@ -46,12 +56,26 @@ public class DefaultChunkRenderer extends ShaderChunkRenderer {
         this.vertexAttributeBindings = getBindingsForType();
     }
 
+    /**
+     * Embeddium: the culler whose GPU-side result hides draws in the next {@link #render} call, or null to draw as usual.
+     */
+    public void setGpuOcclusionCuller(@Nullable GpuOcclusionCuller culler) {
+        this.gpuOcclusionCuller = culler;
+    }
+
     @Override
     public void render(ChunkRenderMatrices matrices,
                        CommandList commandList,
                        ChunkRenderListIterable renderLists,
                        TerrainRenderPass renderPass,
                        CameraTransform camera) {
+        var culler = this.gpuOcclusionCuller;
+
+        if (culler != null && culler.getDrawFrame() != 0 && culler.getDrawCommands() != null) {
+            this.renderGpuCulled(matrices, commandList, renderLists, renderPass, camera, culler, culler.getDrawCommands());
+            return;
+        }
+
         super.begin(renderPass);
 
         boolean useBlockFaceCulling = SodiumClientMod.options().performance.useBlockFaceCulling;
@@ -144,6 +168,161 @@ public class DefaultChunkRenderer extends ShaderChunkRenderer {
                 addDrawCommands(batch, pMeshData, slices, indexPointerMask);
             }
         }
+    }
+
+    /**
+     * Embeddium: draws the pass with {@code glMultiDrawElementsIndirect}. All commands of the pass are built first, so
+     * that one compute dispatch can hide the commands of every section the GPU occlusion test did not see.
+     */
+    private void renderGpuCulled(ChunkRenderMatrices matrices,
+                                 CommandList commandList,
+                                 ChunkRenderListIterable renderLists,
+                                 TerrainRenderPass renderPass,
+                                 CameraTransform camera,
+                                 GpuOcclusionCuller culler,
+                                 GpuCulledDrawCommands commands) {
+        boolean useBlockFaceCulling = SodiumClientMod.options().performance.useBlockFaceCulling;
+        int drawFrame = culler.getDrawFrame();
+
+        this.isIndexedPass = renderPass.isSorted();
+
+        commands.clear();
+        this.indirectRegions.clear();
+        this.indirectRanges.clear();
+
+        Iterator<ChunkRenderList> iterator = renderLists.iterator(renderPass.isReverseOrder());
+
+        while (iterator.hasNext()) {
+            ChunkRenderList renderList = iterator.next();
+
+            var region = renderList.getRegion();
+            var storage = region.getStorage(renderPass);
+
+            if (storage == null) {
+                continue;
+            }
+
+            int first = commands.size();
+            int maxElements = fillIndirectCommands(commands, region, storage, renderList, camera, renderPass, useBlockFaceCulling, drawFrame);
+            int count = commands.size() - first;
+
+            if (count == 0) {
+                continue;
+            }
+
+            if (!this.isIndexedPass) {
+                this.sharedIndexBuffer.ensureCapacity(commandList, maxElements);
+            }
+
+            this.indirectRegions.add(region);
+            this.indirectRanges.add(first);
+            this.indirectRanges.add(count);
+        }
+
+        if (this.indirectRegions.isEmpty()) {
+            return;
+        }
+
+        commands.upload(culler.getVisibilityBuffer(), drawFrame);
+
+        super.begin(renderPass);
+
+        ChunkShaderInterface shader = this.activeProgram.getInterface();
+        shader.setProjectionMatrix(matrices.projection());
+        shader.setModelViewMatrix(matrices.modelView());
+
+        commands.bind();
+
+        try {
+            for (int i = 0; i < this.indirectRegions.size(); i++) {
+                RenderRegion region = this.indirectRegions.get(i);
+                int first = this.indirectRanges.getInt(i * 2);
+                int count = this.indirectRanges.getInt((i * 2) + 1);
+
+                var tessellation = this.prepareTessellation(commandList, region);
+
+                setModelMatrixUniforms(shader, region, camera);
+
+                try (DrawCommandList drawCommandList = commandList.beginTessellating(tessellation)) {
+                    drawCommandList.multiDrawElementsIndirect((long) first * GpuCulledDrawCommands.COMMAND_STRIDE, count,
+                            GpuCulledDrawCommands.COMMAND_STRIDE, GlIndexType.UNSIGNED_INT);
+                }
+            }
+        } finally {
+            commands.unbind();
+            this.indirectRegions.clear();
+        }
+
+        super.end(renderPass);
+    }
+
+    /**
+     * Embeddium: like {@link #fillCommandBuffer}, but into the indirect commands of {@link GpuCulledDrawCommands}.
+     *
+     * @return The largest element count of the added commands
+     */
+    private static int fillIndirectCommands(GpuCulledDrawCommands commands,
+                                            RenderRegion renderRegion,
+                                            SectionRenderDataStorage renderDataStorage,
+                                            ChunkRenderList renderList,
+                                            CameraTransform camera,
+                                            TerrainRenderPass pass,
+                                            boolean useBlockFaceCulling,
+                                            int drawFrame) {
+        var iterator = renderList.sectionsWithGeometryIterator(pass.isReverseOrder());
+
+        if (iterator == null) {
+            return 0;
+        }
+
+        int originX = renderRegion.getChunkX();
+        int originY = renderRegion.getChunkY();
+        int originZ = renderRegion.getChunkZ();
+
+        boolean sorted = pass.isSorted();
+        int maxElements = 0;
+
+        while (iterator.hasNext()) {
+            int sectionIndex = iterator.nextByteAsInt();
+
+            var pMeshData = renderDataStorage.getDataPointer(sectionIndex);
+
+            int slices;
+
+            if (useBlockFaceCulling && !sorted) {
+                int chunkX = originX + LocalSectionIndex.unpackX(sectionIndex);
+                int chunkY = originY + LocalSectionIndex.unpackY(sectionIndex);
+                int chunkZ = originZ + LocalSectionIndex.unpackZ(sectionIndex);
+
+                slices = getVisibleFaces(camera.intX, camera.intY, camera.intZ, chunkX, chunkY, chunkZ);
+            } else {
+                slices = ModelQuadFacing.ALL;
+            }
+
+            slices &= SectionRenderDataUnsafe.getSliceMask(pMeshData);
+
+            if (slices == 0) {
+                continue;
+            }
+
+            int reference = GpuOcclusionCuller.getVisibilityReference(renderRegion, sectionIndex, drawFrame);
+
+            for (int facing = 0; facing < ModelQuadFacing.COUNT; facing++) {
+                if (((slices >> facing) & 1) == 0) {
+                    continue;
+                }
+
+                int elementCount = SectionRenderDataUnsafe.getElementCount(pMeshData, facing);
+                // the index offset is in bytes of 32-bit indices; the shared index buffer always starts at 0
+                int firstIndex = sorted ? (SectionRenderDataUnsafe.getIndexOffset(pMeshData, facing) >>> 2) : 0;
+
+                commands.add(elementCount, firstIndex, SectionRenderDataUnsafe.getVertexOffset(pMeshData, facing), reference);
+
+                maxElements = Math.max(maxElements, elementCount);
+            }
+        }
+
+        return maxElements;
     }
 
     @SuppressWarnings("IntegerMultiplicationImplicitCastToLong")

@@ -20,6 +20,7 @@ import org.embeddedt.embeddium.impl.gametest.util.TestUtils;
 import me.jellysquid.mods.sodium.client.SodiumClientMod;
 import me.jellysquid.mods.sodium.client.render.SodiumWorldRenderer;
 import me.jellysquid.mods.sodium.client.render.chunk.occlusion.GpuOcclusionCuller;
+import org.lwjgl.opengl.GL11C;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -222,8 +223,8 @@ public class EmbeddiumGameTests {
     }
 
     /**
-     * Turns on GPU occlusion culling (no renderer reload needed) and waits until a test drawn on the GPU has been read back,
-     * then restores the option. Passes without checking if the OpenGL context has no OpenGL 4.3.
+     * Turns on GPU occlusion culling (no renderer reload needed) and waits until a test drawn on the GPU has been used
+     * (read back, or in GPU-driven mode applied to draw commands without OpenGL errors), then restores the option. Passes without checking if the OpenGL context has no OpenGL 4.3.
      */
     @GameTest(timeoutTicks = 600)
     public static void testGpuOcclusionCulling(GameTestHelper helper) {
@@ -247,6 +248,8 @@ public class EmbeddiumGameTests {
                                 return;
                             }
                             SodiumClientMod.options().performance.useGpuOcclusionCulling = true;
+                            // forget older errors, so that only errors after this point fail the test
+                            while (GL11C.glGetError() != GL11C.GL_NO_ERROR) { }
                             // automated tests run with flawless frames, which pause GPU occlusion culling
                             setFlawlessFrames(false);
                             stage.set(1);
@@ -255,6 +258,21 @@ public class EmbeddiumGameTests {
                         var culler = renderer.getGpuOcclusionCuller();
                         if (culler == null || culler.getLastTestedCount() == 0) {
                             return; // culler not created yet (next frame) or no result read back yet
+                        }
+                        if (GpuOcclusionCuller.isGpuDrivenSupported()) {
+                            if (culler.getMode() != GpuOcclusionCuller.Mode.GPU_DRIVEN) {
+                                failure.set("GPU-driven occlusion culling is supported but the culler reads results back");
+                            } else {
+                                var commands = culler.getDrawCommands();
+                                if (commands == null || commands.getLastCheckedCount() == 0) {
+                                    return; // no pass has drawn with the test yet
+                                }
+                                int glError = GL11C.glGetError();
+                                if (glError != GL11C.GL_NO_ERROR) {
+                                    failure.set("OpenGL error 0x" + Integer.toHexString(glError) + " after GPU-culled terrain draws");
+                                }
+                                SodiumClientMod.logger().info("GPU-driven occlusion test: {}", culler.getDebugString());
+                            }
                         }
                         SodiumClientMod.options().performance.useGpuOcclusionCulling = originalValue;
                         setFlawlessFrames(true);
