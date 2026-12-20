@@ -60,6 +60,12 @@ public class RenderRegion {
     // Embeddium: sections hidden by the GPU occlusion culler (one bit per section, see GpuOcclusionCuller)
     private final long[] gpuOccluded = new long[REGION_SIZE / 64];
 
+    // Embeddium: GPU-driven occlusion culling. A stable slot in the culler's visibility buffer, and the frame in which
+    // each section was last tested (0 = never), see GpuOcclusionCuller.
+    private final int gpuSlot = GpuSlotAllocator.allocate();
+    private final int[] gpuTestFrame = new int[REGION_SIZE];
+    private boolean gpuSlotFreed;
+
     private final Map<TerrainRenderPass, SectionRenderDataStorage> sectionRenderData = new Reference2ReferenceOpenHashMap<>();
     private DeviceResources resources;
 
@@ -126,6 +132,11 @@ public class RenderRegion {
         }
 
         Arrays.fill(this.sections, null);
+
+        if (!this.gpuSlotFreed) {
+            this.gpuSlotFreed = true;
+            GpuSlotAllocator.free(this.gpuSlot);
+        }
     }
 
     public boolean isEmpty() {
@@ -197,6 +208,21 @@ public class RenderRegion {
 
     public void setGpuOccluded(int sectionIndex) {
         this.gpuOccluded[sectionIndex >> 6] |= (1L << sectionIndex);
+    }
+
+    /**
+     * Embeddium: the index of the section's entry in the GPU-driven occlusion culler's visibility buffer.
+     */
+    public int getGpuVisibilityIndex(int sectionIndex) {
+        return (this.gpuSlot * REGION_SIZE) + sectionIndex;
+    }
+
+    public int getGpuTestFrame(int sectionIndex) {
+        return this.gpuTestFrame[sectionIndex];
+    }
+
+    public void setGpuTestFrame(int sectionIndex, int frame) {
+        this.gpuTestFrame[sectionIndex] = frame;
     }
 
     public void clearGpuOcclusion() {
