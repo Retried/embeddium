@@ -29,7 +29,7 @@ import java.util.Collection;
 import java.util.Iterator;
 
 /**
- * Embeddium: occlusion culling on the GPU, for every graphics card with OpenGL 4.3.
+ * Embeddium: occlusion culling on the GPU, for every graphics card with OpenGL 4.3 (or its extensions).
  *
  * <p>The graph search ({@link OcclusionCuller}) only knows which sections can be seen through which faces of their
  * neighbours. It cannot tell that a section is hidden behind the terrain that was actually drawn, such as everything
@@ -74,8 +74,6 @@ public final class GpuOcclusionCuller {
     private static final int NEAR_SECTIONS = 1;
 
     private static final String VERTEX_SHADER = """
-            #version 430 core
-
             layout(std430, binding = 0) readonly buffer SectionBoxes {
                 vec4 boxes[];
             };
@@ -99,8 +97,6 @@ public final class GpuOcclusionCuller {
             """;
 
     private static final String FRAGMENT_SHADER = """
-            #version 430 core
-
             // only run for fragments which pass the depth test against the terrain that was drawn
             layout(early_fragment_tests) in;
 
@@ -117,16 +113,32 @@ public final class GpuOcclusionCuller {
             }
             """;
 
+    /**
+     * Shader header when the context is older than OpenGL 4.3 but has the needed extensions. Minecraft asks for an
+     * OpenGL 3.2 core context, and some drivers (e.g. NVIDIA on Windows) then report exactly 3.2 while still offering
+     * every extension of newer versions.
+     */
+    private static final String EXTENSION_HEADER = """
+            #version 330 core
+            #extension GL_ARB_shader_storage_buffer_object : require
+            #extension GL_ARB_shader_image_load_store : require
+            #extension GL_ARB_shading_language_420pack : require
+            """;
+
+    private static final String CORE_HEADER = """
+            #version 430 core
+            """;
+
     private static Boolean supported;
 
     /**
-     * @return Whether the current OpenGL context can run the GPU test (OpenGL 4.3, for storage buffers in shaders)
+     * @return Whether the current OpenGL context can run the GPU test: OpenGL 4.3, or the extensions it needs
+     * (storage buffers, early fragment tests and memory barriers, buffer clears, binding points in shaders)
      */
     public static boolean isSupported() {
         if (supported == null) {
             try {
-                GLCapabilities caps = GL.getCapabilities();
-                supported = caps.OpenGL43;
+                supported = isSupported(GL.getCapabilities());
             } catch (Throwable t) {
                 // no context on this thread
                 return false;
@@ -134,6 +146,15 @@ public final class GpuOcclusionCuller {
         }
 
         return supported;
+    }
+
+    private static boolean isSupported(GLCapabilities caps) {
+        return caps.OpenGL43 || hasExtensions(caps);
+    }
+
+    private static boolean hasExtensions(GLCapabilities caps) {
+        return caps.GL_ARB_shader_storage_buffer_object && caps.GL_ARB_shader_image_load_store &&
+                caps.GL_ARB_clear_buffer_object && caps.GL_ARB_shading_language_420pack;
     }
 
     private final int program;
@@ -170,8 +191,10 @@ public final class GpuOcclusionCuller {
     }
 
     private static int createProgram() {
-        int vertex = compileShader(GL20C.GL_VERTEX_SHADER, VERTEX_SHADER);
-        int fragment = compileShader(GL20C.GL_FRAGMENT_SHADER, FRAGMENT_SHADER);
+        String header = GL.getCapabilities().OpenGL43 ? CORE_HEADER : EXTENSION_HEADER;
+
+        int vertex = compileShader(GL20C.GL_VERTEX_SHADER, header + VERTEX_SHADER);
+        int fragment = compileShader(GL20C.GL_FRAGMENT_SHADER, header + FRAGMENT_SHADER);
 
         int program = GL20C.glCreateProgram();
         GL20C.glAttachShader(program, vertex);

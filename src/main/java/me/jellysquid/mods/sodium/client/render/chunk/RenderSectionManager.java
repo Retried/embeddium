@@ -1010,6 +1010,8 @@ public class RenderSectionManager {
 
         if (this.gpuOcclusionCuller != null) {
             list.add(canUseGpuOcclusion() ? this.gpuOcclusionCuller.getDebugString() : "GPU Occlusion: paused");
+        } else if (SodiumClientMod.options().performance.useGpuOcclusionCulling) {
+            list.add(ShaderModBridge.isNvidiumEnabled() ? "GPU Occlusion: off (Nvidium draws terrain)" : "GPU Occlusion: off (not supported, see log)");
         }
 
         list.add(String.format("Chunk Builder: Permits=%02d | Busy=%02d | Total=%02d",
