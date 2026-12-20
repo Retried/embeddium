@@ -40,6 +40,33 @@ public class ChunkJobCollector {
         this.semaphore.acquireUninterruptibly(this.submitted.size());
     }
 
+    /**
+     * Waits for jobs that may have been submitted during an earlier frame. Unlike {@link #awaitCompletion(ChunkBuilder)},
+     * this does not hang on jobs that were cancelled in the meantime (they never report a result).
+     */
+    public void awaitCompletionOrCancellation(ChunkBuilder builder) {
+        for (var job : this.submitted) {
+            if (!job.isStarted() && !job.isCancelled()) {
+                builder.tryStealTask(job);
+            }
+        }
+
+        for (var job : this.submitted) {
+            while (!job.isDone()) {
+                try {
+                    this.semaphore.tryAcquire(1, java.util.concurrent.TimeUnit.MILLISECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
+        }
+    }
+
+    public boolean isEmpty() {
+        return this.submitted.isEmpty();
+    }
+
     public void addSubmittedJob(ChunkJob job) {
         this.submitted.add(job);
     }

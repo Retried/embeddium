@@ -41,8 +41,30 @@ public class SodiumGameOptions {
 
     public static class PerformanceSettings {
         public int chunkBuilderThreads = 0;
+        /**
+         * Kept in sync with {@link #chunkUpdateMode} so that older Embeddium versions read the same setting.
+         * Use {@link #getChunkUpdateMode()} instead.
+         */
         @SerializedName("always_defer_chunk_updates_v2") // this will reset the option in older configs
         public boolean alwaysDeferChunkUpdates = true;
+
+        /**
+         * Null until the config is loaded: older configs only have {@link #alwaysDeferChunkUpdates}.
+         */
+        public ChunkUpdateMode chunkUpdateMode = null;
+
+        public ChunkUpdateMode getChunkUpdateMode() {
+            if (this.chunkUpdateMode == null) {
+                this.chunkUpdateMode = this.alwaysDeferChunkUpdates ? ChunkUpdateMode.ALWAYS_DEFER : ChunkUpdateMode.NEVER_DEFER;
+            }
+
+            return this.chunkUpdateMode;
+        }
+
+        public void setChunkUpdateMode(ChunkUpdateMode mode) {
+            this.chunkUpdateMode = mode;
+            this.alwaysDeferChunkUpdates = mode == ChunkUpdateMode.ALWAYS_DEFER;
+        }
 
         public boolean animateOnlyVisibleTextures = true;
         public boolean useEntityCulling = true;
@@ -106,6 +128,41 @@ public class SodiumGameOptions {
 
         public boolean isFancy(GraphicsStatus graphicsMode) {
             return (this == FANCY) || (this == DEFAULT && (graphicsMode == GraphicsStatus.FANCY || graphicsMode == GraphicsStatus.FABULOUS));
+        }
+    }
+
+    /**
+     * Embeddium: how long rendering may wait for chunk updates near the player (block changes, sorting of
+     * translucent blocks), instead of a single "Always Defer Chunk Updates" switch.
+     */
+    public enum ChunkUpdateMode implements TextProvider {
+        /**
+         * Never wait: important updates are scheduled like all others. Smoothest, but changes may show up late.
+         */
+        ALWAYS_DEFER("sodium.options.chunk_update_mode.always_defer"),
+        /**
+         * Important updates are scheduled at once, and the next frame waits for any of them that are not done yet,
+         * so they show up at most one frame late without stalling the frame that scheduled them.
+         */
+        DEFER_ONE_FRAME("sodium.options.chunk_update_mode.defer_one_frame"),
+        /**
+         * The frame waits for all important updates, so changes show up right away.
+         */
+        NEVER_DEFER("sodium.options.chunk_update_mode.never_defer");
+
+        private final Component name;
+
+        ChunkUpdateMode(String name) {
+            this.name = Component.translatable(name);
+        }
+
+        @Override
+        public Component getLocalizedName() {
+            return this.name;
+        }
+
+        public boolean allowsImportantUpdates() {
+            return this != ALWAYS_DEFER;
         }
     }
 
@@ -177,6 +234,9 @@ public class SodiumGameOptions {
         }
 
         config.configPath = path;
+
+        // older configs only have "always defer chunk updates"
+        config.performance.getChunkUpdateMode();
 
         // TODO Embeddium: Remove the field completely in 0.4
         config.notifications.forceDisableDonationPrompts = false;

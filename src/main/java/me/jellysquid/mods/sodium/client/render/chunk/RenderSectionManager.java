@@ -120,6 +120,11 @@ public class RenderSectionManager {
 
     private final boolean translucencySorting;
 
+    /**
+     * Important updates submitted during the last frame in the "Defer One Frame" mode, which the next frame waits for.
+     */
+    private ChunkJobCollector previousFrameImportantRebuilds;
+
     // Embeddium: chunk fade-in (fixed for the renderer's life: changing the option reloads the renderer)
     private final SodiumGameOptions.ChunkFadeInQuality chunkFadeIn = SodiumClientMod.options().quality.chunkFadeInQuality;
 
@@ -592,11 +597,29 @@ public class RenderSectionManager {
         this.sectionCache.cleanup();
         this.regions.update();
 
+        // "Defer One Frame": the important updates scheduled during the last frame must be done now, so that
+        // uploadChunks() shows them in this frame
+        if (this.previousFrameImportantRebuilds != null) {
+            this.previousFrameImportantRebuilds.awaitCompletionOrCancellation(this.builder);
+            this.previousFrameImportantRebuilds = null;
+        }
+
         var blockingRebuilds = new ChunkJobCollector(Integer.MAX_VALUE, this.buildResults::add);
         var deferredRebuilds = new ChunkJobCollector(this.builder.getSchedulingBudget(), this.buildResults::add);
 
-        this.submitRebuildTasks(blockingRebuilds, ChunkUpdateType.IMPORTANT_REBUILD);
-        this.submitRebuildTasks(blockingRebuilds, ChunkUpdateType.IMPORTANT_SORT);
+        if (!updateImmediately && SodiumClientMod.options().performance.getChunkUpdateMode() == SodiumGameOptions.ChunkUpdateMode.DEFER_ONE_FRAME) {
+            var importantRebuilds = new ChunkJobCollector(Integer.MAX_VALUE, this.buildResults::add);
+
+            this.submitRebuildTasks(importantRebuilds, ChunkUpdateType.IMPORTANT_REBUILD);
+            this.submitRebuildTasks(importantRebuilds, ChunkUpdateType.IMPORTANT_SORT);
+
+            if (!importantRebuilds.isEmpty()) {
+                this.previousFrameImportantRebuilds = importantRebuilds;
+            }
+        } else {
+            this.submitRebuildTasks(blockingRebuilds, ChunkUpdateType.IMPORTANT_REBUILD);
+            this.submitRebuildTasks(blockingRebuilds, ChunkUpdateType.IMPORTANT_SORT);
+        }
         this.submitRebuildTasks(updateImmediately ? blockingRebuilds : deferredRebuilds, ChunkUpdateType.REBUILD);
         this.submitRebuildTasks(updateImmediately ? blockingRebuilds : deferredRebuilds, ChunkUpdateType.INITIAL_BUILD);
 
@@ -809,6 +832,7 @@ public class RenderSectionManager {
         }
 
         this.builder.shutdown(); // stop all the workers, and cancel any tasks
+        this.previousFrameImportantRebuilds = null;
 
         if (this.gpuOcclusionCuller != null) {
             this.gpuOcclusionCuller.delete(this.regions.getLoadedRegions());
@@ -883,7 +907,7 @@ public class RenderSectionManager {
     }
 
     private static boolean allowImportantRebuilds() {
-        return !SodiumClientMod.options().performance.alwaysDeferChunkUpdates;
+        return SodiumClientMod.options().performance.getChunkUpdateMode().allowsImportantUpdates();
     }
 
     private float getEffectiveRenderDistance() {
