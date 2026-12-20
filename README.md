@@ -112,7 +112,7 @@ Budowanie: najprościej z katalogu tego repo przez `.github/scripts/build-extra-
 
 ## Propozycje dalszych zmian
 
-Przegląd z 20.12.2026: repozytoria projektu (Embeddium 1.21/1.0, Sodium, Nvidium, SodiumExtras, SodiumDynamicLights, EntityCulling) oraz podobne mody. Wszystkie poprawki z gałęzi Embeddium `20.1/forge` i `21.1/neoforge`, które dotyczą 1.19.2, już tu są, więc propozycje pochodzą z nowszego Sodium (tylko clean-room, patrz wyżej) i z innych modów. Kod z modów na licencji zgodnej z LGPL-3.0 (LGPL, MIT, ISC) można przenieść z zachowaniem licencji, z pozostałych bierzemy tylko pomysł.
+Przegląd z 20.12.2026: repozytoria projektu (Embeddium 1.21/1.0, Sodium, Nvidium, SodiumExtras, SodiumDynamicLights, EntityCulling) oraz podobne mody. Pomysły, które pokrywają mody już używane w paczce (ImmediatelyFast, Dynamic FPS, Cull Leaves, BadOptimizations), są w sekcji „Celowo pominięte”. Wszystkie poprawki z gałęzi Embeddium `20.1/forge` i `21.1/neoforge`, które dotyczą 1.19.2, już tu są, więc propozycje pochodzą z nowszego Sodium (tylko clean-room, patrz wyżej) i z innych modów. Kod z modów na licencji zgodnej z LGPL-3.0 (LGPL, MIT, ISC) można przenieść z zachowaniem licencji, z pozostałych bierzemy tylko pomysł.
 
 Trudność: **Łatwa** to kilka-kilkanaście linii w jednym miejscu, **Średnia** to nowa opcja albo mixin w kilku klasach i test w grze, **Trudna** to zmiana ścieżki renderowania terenu albo duży nowy podsystem.
 
@@ -122,12 +122,8 @@ Trudność: **Łatwa** to kilka-kilkanaście linii w jednym miejscu, **Średnia*
 |---|---|---|---|
 | Łatwa | Sprawdzać byty z frustum przed sprawdzaniem widocznych sekcji, także bardzo duże byty, które dziś są zawsze rysowane (`TODO` w `SodiumWorldRenderer.isEntityVisible`). | Sodium `aa9d23a` (PolyForm), clean-room | Tańszy test odrzuca większość bytów za kamerą bez przeglądania sekcji. |
 | Łatwa | Opcja „Use Spherical Render Fog”: mgła na granicy zasięgu liczona kuliście zamiast walcowo, więc nie widać „ściany” mgły przy patrzeniu w górę i w dół. | Sodium `84488d8` (PolyForm), clean-room | Embeddium już przekazuje kształt mgły do shadera (`u_FogShape`), wystarczy podmienić go przy mgle terenu. |
-| Łatwa | Nie przeliczać tekstury lightmapy w klatkach, w których nic jej nie zmienia (pora dnia, błyski, gamma, efekty, wymiar). | BadOptimizations (ISC) | BadOptimizations ma wersję dla Forge 1.19.2, więc alternatywą jest dodanie go do paczki. Trzeba uważać na True Darkness z SodiumExtras, który zmienia lightmapę. |
 | Łatwa | Poprawka MC-227038 (błędy wyglądu dużego spadkorośla z wodą). | Sodium `5088562` (PolyForm), clean-room | Najpierw sprawdzić, czy błąd występuje w 1.19.2. |
-| Średnia | Opcja „Cull Inner Leaves”: przy liściach Fancy pomijać ściany między dwoma sąsiednimi blokami liści (opcjonalnie też liście otoczone liśćmi ze wszystkich stron). | pomysł z Cull Leaves i MoreCulling, własna implementacja | Lasy z modów biomów mają dużo liści. Hook w `BlockOcclusionCache`, dla bloków `LeavesBlock` tego samego rodzaju. |
 | Średnia | Zastąpić przełącznik „Always Defer Chunk Updates” trybami jak w nowym Sodium (zawsze odkładaj, czekaj najwyżej klatkę, nie odkładaj). | Sodium 0.6 „Chunk Updates” (PolyForm), clean-room | Pozwala wybrać między płynnością a brakiem dziur przy szybkim ruchu i stawianiu bloków. |
-| Średnia | Szybsze rysowanie map w ramkach: mapy składane do wspólnego atlasu tekstur zamiast osobnej tekstury i draw calla na każdą mapę. | ImmediatelyFast (LGPL-3.0) | Pomaga w bazach ze ścianami map. Kod można przenieść. |
-| Trudna | Grupowanie (batching) rysowania HUD i GUI: tekst, przedmioty i prostokąty z jednej klatki HUD w kilku draw callach zamiast setek. | ImmediatelyFast (LGPL-3.0) | Duży zysk przy wielu modach z nakładkami (np. minimapa). Ryzyko konfliktów z modami, które rysują własne GUI. Sprawdzić, czy ImmediatelyFast ma wersję dla Forge 1.19.2; wtedy wystarczy go zainstalować. |
 | Trudna | Sortowanie przezroczystości jak w Sodium 0.6: sortowanie topologiczne zamiast po odległości, dzielenie przecinających się quadów i opcja „Block Transparency Limits”. | Sodium 0.6 (PolyForm), clean-room | Usuwa błędną kolejność szkła, wody i lodu z niektórych kątów. Duża, osobna część kodu budowania chunków. |
 | Trudna | Occlusion culling na GPU bez odczytu na CPU: karta sama filtruje listę rysowania przez `glMultiDrawElementsIndirect`. | pomysł z Nvidium (LGPL-3.0) | Usuwa opóźnienie o klatkę lub dwie obecnej opcji „GPU Occlusion Culling”, ale wymaga przepisania ścieżki rysowania terenu. Warto wrócić, jeśli opóźnienie będzie widoczne w grze. |
 
@@ -138,7 +134,6 @@ Rubidium Extra w Valhelsii miał też szybkie skrzynie, szybkie łóżka i ukryw
 | Trudność | Propozycja | Źródło | Uwagi |
 |---|---|---|---|
 | Łatwa | „Hide JEI Until Searching”: lista przedmiotów JEI ukryta, dopóki pole wyszukiwania jest puste. | Rubidium Extra | Wymaga JEI 11 (1.19.2) jako opcjonalnej zależności. Przejąć ustawienie z `rubidium_extras.toml`. |
-| Łatwa | Niższy limit FPS, gdy okno gry jest w tle lub zminimalizowane, i wyciszenie renderowania przy minimalizacji. | pomysł z Dynamic FPS (MIT) | Mniej grzania i zużycia prądu przy alt-tabie. |
 | Średnia | „Use Fast Chests”: skrzynie (także pułapkowe i Ender) rysowane jako zwykła geometria chunka zamiast block entity, kosztem animacji wieka. | Rubidium Extra, FastChest (MIT) | Wymaga modelu bloku dla skrzyni i hooka w budowaniu chunków Embeddium. Przejąć ustawienie z `rubidium_extras.toml`. |
 | Średnia | „Use Fast Beds”: łóżka rysowane jako geometria chunka. | Rubidium Extra | Ten sam mechanizm co szybkie skrzynie. |
 | Średnia | Przełączniki z Sodium Extra: animacje tekstur (woda, lawa, ogień, portal), rodzaje cząsteczek, elementy nieba (gwiazdy, słońce, księżyc), pogoda, promienie beaconów. | pomysł z Sodium Extra (LGPL-3.0) | SodiumExtras jest na MIT, więc własna implementacja zamiast kopiowania kodu. |
@@ -180,6 +175,10 @@ Sprawdzone i świadomie niewprowadzone, bo w 1.19.2 są niepotrzebne, niemożliw
 | Chmury w trybie Fabulous | Sodium (LGPL) | Dotyczy tylko 1.20.5+. |
 | Strumieniowe wysyłanie danych przez trwale zmapowany bufor | Nvidium `UploadingBufferStream` | Embeddium już to ma (`MappedStagingBuffer`). |
 | Kompaktowy format wierzchołków | Nvidium `NvidiumCompactChunkVertex` | Embeddium ma własny, dokładniejszy (patrz zmiany wyżej). |
+| Batching HUD i GUI, atlas map w ramkach | ImmediatelyFast (LGPL-3.0) | Pokryte przez ImmediatelyFast (backport dla 1.19.2) zainstalowany w paczce. |
+| Pomijanie przeliczania lightmapy | BadOptimizations (ISC) | Pokryte przez BadOptimizations dla 1.19.2 zainstalowany w paczce. |
+| Culling ścian między blokami liści | Cull Leaves, MoreCulling | Pokryte przez Cull Leaves dla 1.19.2 zainstalowany w paczce. |
+| Niższy limit FPS w tle (w SodiumExtras) | Dynamic FPS (MIT) | Pokryte przez Dynamic FPS dla 1.19.2 zainstalowany w paczce. |
 
 ---
 
