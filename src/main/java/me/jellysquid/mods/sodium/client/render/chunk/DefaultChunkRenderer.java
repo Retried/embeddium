@@ -119,6 +119,11 @@ public class DefaultChunkRenderer extends ShaderChunkRenderer {
         while (iterator.hasNext()) {
             int sectionIndex = iterator.nextByteAsInt();
 
+            if (renderRegion.isGpuOccluded(sectionIndex)) {
+                // Embeddium: hidden behind drawn terrain (GpuOcclusionCuller)
+                continue;
+            }
+
             int chunkX = originX + LocalSectionIndex.unpackX(sectionIndex);
             int chunkY = originY + LocalSectionIndex.unpackY(sectionIndex);
             int chunkZ = originZ + LocalSectionIndex.unpackZ(sectionIndex);

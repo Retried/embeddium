@@ -24,6 +24,7 @@ import me.jellysquid.mods.sodium.client.render.chunk.lists.ChunkRenderList;
 import me.jellysquid.mods.sodium.client.render.chunk.lists.SortedRenderLists;
 import me.jellysquid.mods.sodium.client.render.chunk.lists.VisibleChunkCollector;
 import me.jellysquid.mods.sodium.client.render.chunk.occlusion.AsyncOcclusionCuller;
+import me.jellysquid.mods.sodium.client.render.chunk.occlusion.GpuOcclusionCuller;
 import me.jellysquid.mods.sodium.client.render.chunk.occlusion.GraphDirection;
 import me.jellysquid.mods.sodium.client.render.chunk.occlusion.OcclusionCuller;
 import me.jellysquid.mods.sodium.client.render.chunk.region.RenderRegion;
@@ -89,7 +90,13 @@ public class RenderSectionManager {
     private final OcclusionCuller occlusionCuller;
 
     // Embeddium: null unless the "async occlusion culling" option was on when this renderer was created
-    private final @Nullable AsyncOcclusionCuller asyncOcclusionCuller;
+    // (created and shut down when the option changes, so changing it needs no renderer reload)
+    private @Nullable AsyncOcclusionCuller asyncOcclusionCuller;
+
+    // Embeddium: null unless the "GPU occlusion culling" option is on (and supported). Created and deleted when the
+    // option changes, so changing it needs no renderer reload.
+    private @Nullable GpuOcclusionCuller gpuOcclusionCuller;
+    private boolean gpuOcclusionCullerFailed;
 
     // Embeddium: the render frame of the last async result taken into the render lists
     private int lastReplayedFrame = -1;
@@ -134,9 +141,7 @@ public class RenderSectionManager {
 
         this.renderLists = SortedRenderLists.empty();
         this.occlusionCuller = new OcclusionCuller(Long2ReferenceMaps.unmodifiable(this.sectionByPosition), this.world);
-        this.asyncOcclusionCuller = SodiumClientMod.options().performance.useAsyncOcclusionCulling
-                ? new AsyncOcclusionCuller(Long2ReferenceMaps.unmodifiable(Long2ReferenceMaps.synchronize(this.sectionByPosition, this.sectionByPositionLock)), this.world)
-                : null;
+        this.asyncOcclusionCuller = SodiumClientMod.options().performance.useAsyncOcclusionCulling ? this.createAsyncOcclusionCuller() : null;
 
         this.rebuildLists = new EnumMap<>(ChunkUpdateType.class);
 
@@ -145,6 +150,75 @@ public class RenderSectionManager {
         }
 
         this.translucencySorting = SodiumClientMod.canApplyTranslucencySorting();
+    }
+
+    /**
+     * Embeddium: creates or deletes the GPU occlusion culler to follow the option.
+     */
+    private void updateGpuOcclusionCuller() {
+        boolean wanted = SodiumClientMod.options().performance.useGpuOcclusionCulling && !ShaderModBridge.isNvidiumEnabled();
+
+        if (!wanted) {
+            this.gpuOcclusionCullerFailed = false;
+
+            if (this.gpuOcclusionCuller != null) {
+                this.gpuOcclusionCuller.delete(this.regions.getLoadedRegions());
+                this.gpuOcclusionCuller = null;
+            }
+
+            return;
+        }
+
+        if (this.gpuOcclusionCuller != null || this.gpuOcclusionCullerFailed) {
+            return;
+        }
+
+        // only try once until the option is turned off and on again
+        this.gpuOcclusionCullerFailed = true;
+
+        if (!GpuOcclusionCuller.isSupported()) {
+            SodiumClientMod.logger().warn("GPU occlusion culling is enabled, but needs OpenGL 4.3, which this graphics card or driver does not provide");
+            return;
+        }
+
+        try {
+            this.gpuOcclusionCuller = new GpuOcclusionCuller();
+            this.gpuOcclusionCullerFailed = false;
+        } catch (RuntimeException e) {
+            SodiumClientMod.logger().error("Could not set up GPU occlusion culling, it stays off", e);
+        }
+    }
+
+    /**
+     * Embeddium: takes the newest finished GPU occlusion test into the regions. Called once per frame, before terrain
+     * is drawn.
+     */
+    public void beginGpuOcclusionFrame(double cameraX, double cameraY, double cameraZ) {
+        this.updateGpuOcclusionCuller();
+
+        if (this.gpuOcclusionCuller != null) {
+            this.gpuOcclusionCuller.beginFrame(this.regions.getLoadedRegions(), cameraX, cameraY, cameraZ, canUseGpuOcclusion());
+        }
+    }
+
+    /**
+     * Embeddium: tests the sections in the render lists against the depth buffer. Called after the opaque terrain of
+     * the frame was drawn.
+     */
+    public void runGpuOcclusionTest(ChunkRenderMatrices matrices, double x, double y, double z) {
+        if (this.gpuOcclusionCuller != null && canUseGpuOcclusion()) {
+            this.gpuOcclusionCuller.runTest(matrices, this.renderLists, x, y, z);
+        }
+    }
+
+    private static boolean canUseGpuOcclusion() {
+        // frames which are recorded (e.g. by a replay mod) must not depend on older frames; shader packs and Nvidium
+        // draw terrain (and its depth) their own way
+        return !FlawlessFrames.isActive() && !ShaderModBridge.areShadersEnabled() && !ShaderModBridge.isNvidiumEnabled();
+    }
+
+    public @Nullable GpuOcclusionCuller getGpuOcclusionCuller() {
+        return this.gpuOcclusionCuller;
     }
 
     public void runAsyncTasks() {
@@ -236,7 +310,36 @@ public class RenderSectionManager {
         }
     }
 
+    private AsyncOcclusionCuller createAsyncOcclusionCuller() {
+        return new AsyncOcclusionCuller(Long2ReferenceMaps.unmodifiable(Long2ReferenceMaps.synchronize(this.sectionByPosition, this.sectionByPositionLock)), this.world);
+    }
+
+    private boolean asyncOcclusionCullerOutdated() {
+        return SodiumClientMod.options().performance.useAsyncOcclusionCulling != (this.asyncOcclusionCuller != null);
+    }
+
+    /**
+     * Embeddium: starts or stops the asynchronous occlusion culler to follow the option. The cull thread only writes the
+     * per-search scratch state of sections, so switching between the two paths only needs a new search.
+     */
+    private void updateAsyncOcclusionCuller() {
+        if (!this.asyncOcclusionCullerOutdated()) {
+            return;
+        }
+
+        if (this.asyncOcclusionCuller != null) {
+            this.asyncOcclusionCuller.shutdown();
+            this.asyncOcclusionCuller = null;
+        } else {
+            this.asyncOcclusionCuller = this.createAsyncOcclusionCuller();
+        }
+
+        this.needsUpdate = true;
+    }
+
     private void createTerrainRenderList(Camera camera, Viewport viewport, int frame, boolean spectator) {
+        this.updateAsyncOcclusionCuller();
+
         if (this.asyncOcclusionCuller != null) {
             this.createTerrainRenderListAsync(this.asyncOcclusionCuller, camera, viewport, frame, spectator);
             return;
@@ -691,7 +794,7 @@ public class RenderSectionManager {
 
     public boolean needsUpdate() {
         // Embeddium: with async culling, keep updating until the cull thread's newest search has been taken
-        return this.needsUpdate || (this.asyncOcclusionCuller != null && this.asyncOcclusionCuller.hasPendingWork());
+        return this.needsUpdate || this.asyncOcclusionCullerOutdated() || (this.asyncOcclusionCuller != null && this.asyncOcclusionCuller.hasPendingWork());
     }
 
     public ChunkBuilder getBuilder() {
@@ -702,9 +805,15 @@ public class RenderSectionManager {
         if (this.asyncOcclusionCuller != null) {
             // stop the cull thread first, it reads the sections that are deleted below
             this.asyncOcclusionCuller.shutdown();
+            this.asyncOcclusionCuller = null;
         }
 
         this.builder.shutdown(); // stop all the workers, and cancel any tasks
+
+        if (this.gpuOcclusionCuller != null) {
+            this.gpuOcclusionCuller.delete(this.regions.getLoadedRegions());
+            this.gpuOcclusionCuller = null;
+        }
 
         for (var result : this.collectChunkBuildResults()) {
             result.delete(); // delete resources for any pending tasks (including those that were cancelled)
@@ -926,6 +1035,12 @@ public class RenderSectionManager {
             list.add(String.format("Visibility pass: %.2f ms (avg %.2f ms) async, replay %.2f ms", this.lastVisibilityPassNanos / 1_000_000.0, this.averageVisibilityPassNanos / 1_000_000.0, this.lastReplayNanos / 1_000_000.0));
         } else {
             list.add(String.format("Visibility pass: %.2f ms (avg %.2f ms)", this.lastVisibilityPassNanos / 1_000_000.0, this.averageVisibilityPassNanos / 1_000_000.0));
+        }
+
+        if (this.gpuOcclusionCuller != null) {
+            list.add(canUseGpuOcclusion() ? this.gpuOcclusionCuller.getDebugString() : "GPU Occlusion: paused");
+        } else if (SodiumClientMod.options().performance.useGpuOcclusionCulling) {
+            list.add(ShaderModBridge.isNvidiumEnabled() ? "GPU Occlusion: off (Nvidium draws terrain)" : "GPU Occlusion: off (not supported, see log)");
         }
 
         list.add(String.format("Chunk Builder: Permits=%02d | Busy=%02d | Total=%02d",

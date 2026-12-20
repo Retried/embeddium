@@ -1,5 +1,6 @@
 package me.jellysquid.mods.sodium.client.render;
 
+import me.jellysquid.mods.sodium.client.render.chunk.occlusion.GpuOcclusionCuller;
 import com.google.common.collect.Iterators;
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -47,6 +48,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.fml.loading.FMLLoader;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.function.Consumer;
@@ -147,6 +149,13 @@ public class SodiumWorldRenderer {
         return this.renderSectionManager == null ? 0 : this.renderSectionManager.getAsyncOcclusionCullingState();
     }
 
+    /**
+     * Embeddium: the GPU occlusion culler of the current renderer, or null if the option is off or unsupported.
+     */
+    public @Nullable GpuOcclusionCuller getGpuOcclusionCuller() {
+        return this.renderSectionManager == null ? null : this.renderSectionManager.getGpuOcclusionCuller();
+    }
+
     public int getVisibleChunkCount() {
         return this.renderSectionManager.getVisibleChunkCount();
     }
@@ -239,6 +248,8 @@ public class SodiumWorldRenderer {
             this.renderSectionManager.uploadChunks();
         }
 
+        this.renderSectionManager.beginGpuOcclusionFrame(pos.x, pos.y, pos.z);
+
         profiler.popPush("chunk_render_tick");
 
         this.renderSectionManager.tickVisibleRenders();
@@ -265,6 +276,11 @@ public class SodiumWorldRenderer {
             //noinspection ForLoopReplaceableByForEach
             for (int i = 0; i < passes.size(); i++) {
                 this.renderSectionManager.renderLayer(matrices, passes.get(i), x, y, z);
+            }
+
+            if (renderLayer == RenderType.solid()) {
+                // Embeddium: all opaque terrain (solid and cutout) is in the depth buffer now
+                this.renderSectionManager.runGpuOcclusionTest(matrices, x, y, z);
             }
         }
     }

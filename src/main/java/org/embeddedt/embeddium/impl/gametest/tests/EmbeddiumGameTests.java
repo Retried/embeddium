@@ -19,6 +19,7 @@ import org.embeddedt.embeddium.impl.gametest.util.TestUtils;
 
 import me.jellysquid.mods.sodium.client.SodiumClientMod;
 import me.jellysquid.mods.sodium.client.render.SodiumWorldRenderer;
+import me.jellysquid.mods.sodium.client.render.chunk.occlusion.GpuOcclusionCuller;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -125,7 +126,7 @@ public class EmbeddiumGameTests {
     }
 
     /**
-     * Turns on asynchronous occlusion culling, reloads the renderer and checks that the render lists are filled from
+     * Turns on asynchronous occlusion culling (no renderer reload needed) and checks that the render lists are filled from
      * the cull thread without errors, then restores the option.
      */
     @GameTest(timeoutTicks = 600)
@@ -146,18 +147,16 @@ public class EmbeddiumGameTests {
                         }
                         if (stage.get() == 0) {
                             SodiumClientMod.options().performance.useAsyncOcclusionCulling = true;
-                            Minecraft.getInstance().levelRenderer.allChanged();
                             stage.set(1);
                             return;
                         }
                         int state = renderer.getAsyncOcclusionCullingState();
-                        if (state != 1) {
-                            failure.set(state == 0 ? "renderer did not start the async culler" : "an async search failed, see log");
-                        } else if (renderer.getVisibleChunkCount() == 0) {
-                            return; // nothing drawn from the cull thread yet
+                        if (state == 0 || renderer.getVisibleChunkCount() == 0) {
+                            return; // culler starts on the next frame, or nothing drawn from the cull thread yet
+                        } else if (state != 1) {
+                            failure.set("an async search failed, see log");
                         }
                         SodiumClientMod.options().performance.useAsyncOcclusionCulling = originalValue;
-                        Minecraft.getInstance().levelRenderer.allChanged();
                         stage.set(2);
                     } finally {
                         pending.set(false);
@@ -169,5 +168,62 @@ public class EmbeddiumGameTests {
             }
             assertTrue(failure.get() == null, String.valueOf(failure.get()));
         });
+    }
+
+    /**
+     * Turns on GPU occlusion culling (no renderer reload needed) and waits until a test drawn on the GPU has been read back,
+     * then restores the option. Passes without checking if the OpenGL context has no OpenGL 4.3.
+     */
+    @GameTest(timeoutTicks = 600)
+    public static void testGpuOcclusionCulling(GameTestHelper helper) {
+        helper.setBlock(new BlockPos(1, 0, 1), Blocks.STONE);
+        // 0 = not started, 1 = renderer reloaded with the option on, 2 = checked
+        var stage = new AtomicInteger();
+        var failure = new AtomicReference<String>();
+        var pending = new AtomicBoolean();
+        var originalValue = SodiumClientMod.options().performance.useGpuOcclusionCulling;
+        helper.succeedWhen(() -> {
+            if (stage.get() < 2 && pending.compareAndSet(false, true)) {
+                Minecraft.getInstance().execute(() -> {
+                    try {
+                        var renderer = SodiumWorldRenderer.instanceNullable();
+                        if (renderer == null) {
+                            return;
+                        }
+                        if (stage.get() == 0) {
+                            if (!GpuOcclusionCuller.isSupported()) {
+                                stage.set(2);
+                                return;
+                            }
+                            SodiumClientMod.options().performance.useGpuOcclusionCulling = true;
+                            // automated tests run with flawless frames, which pause GPU occlusion culling
+                            setFlawlessFrames(false);
+                            stage.set(1);
+                            return;
+                        }
+                        var culler = renderer.getGpuOcclusionCuller();
+                        if (culler == null || culler.getLastTestedCount() == 0) {
+                            return; // culler not created yet (next frame) or no result read back yet
+                        }
+                        SodiumClientMod.options().performance.useGpuOcclusionCulling = originalValue;
+                        setFlawlessFrames(true);
+                        stage.set(2);
+                    } finally {
+                        pending.set(false);
+                    }
+                });
+            }
+            if (stage.get() < 2) {
+                throw new GameTestAssertException("Waiting for a GPU occlusion test to be read back");
+            }
+            assertTrue(failure.get() == null, String.valueOf(failure.get()));
+        });
+    }
+
+    private static void setFlawlessFrames(boolean active) {
+        var controller = TestFlawlessFramesService.controller;
+        if (controller != null) {
+            controller.accept(active);
+        }
     }
 }
