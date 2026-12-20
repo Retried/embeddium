@@ -57,7 +57,9 @@ public class TestUtils {
         }, WAITING_EXECUTOR);
 
         try {
-            future.get(10, TimeUnit.SECONDS);
+            // 30 s: the async culling test reloads the renderer, and on the compat-test runner (one chunk worker, many
+            // mods) rebuilding the next test area from scratch can take longer than 10 s
+            future.get(30, TimeUnit.SECONDS);
         } catch(TimeoutException | InterruptedException | ExecutionException e) {
             throw new RuntimeException("Client did not meet condition quickly enough", e);
         }
