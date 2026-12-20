@@ -1,6 +1,8 @@
 package me.jellysquid.mods.sodium.client.render.chunk.shader;
 
+import com.mojang.blaze3d.shaders.FogShape;
 import com.mojang.blaze3d.systems.RenderSystem;
+import me.jellysquid.mods.sodium.client.SodiumClientMod;
 import me.jellysquid.mods.sodium.client.gl.shader.uniform.GlUniformFloat;
 import me.jellysquid.mods.sodium.client.gl.shader.uniform.GlUniformFloat4v;
 import me.jellysquid.mods.sodium.client.gl.shader.uniform.GlUniformInt;
@@ -46,7 +48,13 @@ public abstract class ChunkShaderFogComponent {
         @Override
         public void setup() {
             this.uFogColor.set(RenderSystem.getShaderFogColor());
-            this.uFogShape.set(RenderSystem.getShaderFogShape().getIndex());
+            FogShape shape = RenderSystem.getShaderFogShape();
+            // Vanilla uses cylindrical fog for the render distance fog, which shows a flat "wall" of fog when looking
+            // up or down. Spherical fog fades terrain by its real distance from the camera instead.
+            if (shape == FogShape.CYLINDER && SodiumClientMod.options().quality.useSphericalFog) {
+                shape = FogShape.SPHERE;
+            }
+            this.uFogShape.set(shape.getIndex());
 
             this.uFogStart.setFloat(RenderSystem.getShaderFogStart());
             this.uFogEnd.setFloat(RenderSystem.getShaderFogEnd());

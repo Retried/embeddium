@@ -19,7 +19,8 @@ public abstract class EntityRendererMixin<T extends Entity> {
             return;
         }
 
-        // If the entity isn't culled already by other means, try to perform a second pass
+        // Runs after vanilla's frustum test: the cheap frustum test rejects most entities (e.g. everything behind the
+        // camera) before the more expensive visible-section lookup below is done
         if (cir.getReturnValue() && !renderer.isEntityVisible(entity)) {
             cir.setReturnValue(false);
         }

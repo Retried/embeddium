@@ -3,6 +3,8 @@
   "embeddium.conflicting_mod_list": "[{2}]",
   "embeddium.search_bar_empty": "Search options...",
   "embeddium.options.chunk_fade_in.name": "Chunk Fade-In",
+  "embeddium.options.spherical_fog.name": "Use Spherical Fog",
+  "embeddium.options.spherical_fog.tooltip": "If enabled, the fog at the edge of your render distance fades terrain by its real distance from you, so you no longer see a flat wall of fog when looking up or down (e.g. from a mountain or in a ravine). Distant terrain above and below you fades a bit sooner. It does not change underwater or lava fog.",
   "embeddium.options.use_ray_occlusion_culling.name": "Use Line-of-Sight Culling",
   "embeddium.options.use_ray_occlusion_culling.tooltip": "If enabled, the occlusion culling also checks whether a chunk can be seen along a straight line from the camera through the path that leads to it. Chunks which can only be reached by paths that turn sharply around corners (e.g. far down a tunnel and then up a shaft) are skipped, which reduces the number of rendered chunks at high render distances.",
   "embeddium.options.use_sparse_buffers.name": "Use Sparse Buffers",

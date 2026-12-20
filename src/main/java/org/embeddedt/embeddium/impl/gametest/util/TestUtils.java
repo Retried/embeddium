@@ -215,7 +215,10 @@ public class TestUtils {
                 for (int z = SectionPos.posToSectionCoord(bounds.minZ - 0.5D); z <= SectionPos.posToSectionCoord(bounds.maxZ + 0.5D); z++) {
                     for (int y = SectionPos.posToSectionCoord(bounds.minY - 0.5D); y <= SectionPos.posToSectionCoord(bounds.maxY + 0.5D); y++) {
                         if (!renderer.isSectionReady(x, y, z)) {
-                            LOGGER.error("Section {} {} {} not built", x, y, z);
+                            LOGGER.error("Section {} {} {} not built: {}", x, y, z, renderer.describeSection(x, y, z));
+                            for (var dir : net.minecraft.core.Direction.values()) {
+                                LOGGER.error("  neighbor {}: {}", dir, renderer.describeSection(x + dir.getStepX(), y + dir.getStepY(), z + dir.getStepZ()));
+                            }
                         }
                     }
                 }

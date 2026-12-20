@@ -73,6 +73,8 @@ public class SodiumGameOptions {
 
         public boolean enableVignette = true;
 
+        public boolean useSphericalFog = false;
+
         public ChunkFadeInQuality chunkFadeInQuality = ChunkFadeInQuality.OFF;
 
         public boolean useQuadNormalsForShading = false;

@@ -91,6 +91,7 @@ public class MixinConfig {
         this.addMixinRule("workarounds", true);
         this.addMixinRule("workarounds.context_creation", true);
         this.addMixinRule("workarounds.event_loop", true);
+        this.addMixinRule("workarounds.big_dripleaf_occlusion", true);
 
         Pattern replacePattern = Pattern.compile("[^\\w]");
 
