@@ -57,6 +57,9 @@ public class RenderRegion {
     private final float[] sectionFade = new float[REGION_SIZE];
     private int fadingSections;
 
+    // Embeddium: sections hidden by the GPU occlusion culler (one bit per section, see GpuOcclusionCuller)
+    private final long[] gpuOccluded = new long[REGION_SIZE / 64];
+
     private final Map<TerrainRenderPass, SectionRenderDataStorage> sectionRenderData = new Reference2ReferenceOpenHashMap<>();
     private DeviceResources resources;
 
@@ -182,6 +185,22 @@ public class RenderRegion {
         this.sections[sectionIndex] = null;
         this.sectionCount--;
         this.clearFade(sectionIndex);
+        this.gpuOccluded[sectionIndex >> 6] &= ~(1L << sectionIndex);
+    }
+
+    /**
+     * Embeddium: whether the GPU occlusion culler found the section hidden behind drawn terrain.
+     */
+    public boolean isGpuOccluded(int sectionIndex) {
+        return (this.gpuOccluded[sectionIndex >> 6] & (1L << sectionIndex)) != 0L;
+    }
+
+    public void setGpuOccluded(int sectionIndex) {
+        this.gpuOccluded[sectionIndex >> 6] |= (1L << sectionIndex);
+    }
+
+    public void clearGpuOcclusion() {
+        Arrays.fill(this.gpuOccluded, 0L);
     }
 
     /**

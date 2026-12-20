@@ -1,5 +1,6 @@
 package me.jellysquid.mods.sodium.client.gui;
 
+import me.jellysquid.mods.sodium.client.render.chunk.occlusion.GpuOcclusionCuller;
 import me.jellysquid.mods.sodium.client.SodiumClientMod;
 import com.google.common.collect.ImmutableList;
 import com.mojang.blaze3d.pipeline.RenderTarget;
@@ -402,6 +403,17 @@ public class SodiumGameOptionPages {
                         .setControl(TickBoxControl::new)
                         .setImpact(OptionImpact.MEDIUM)
                         .setBinding((opts, value) -> opts.performance.useAsyncOcclusionCulling = value, opts -> opts.performance.useAsyncOcclusionCulling)
+                        .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
+                        .build()
+                )
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setId(StandardOptions.Option.GPU_OCCLUSION_CULLING)
+                        .setName(Component.translatable("embeddium.options.use_gpu_occlusion_culling.name"))
+                        .setTooltip(Component.translatable("embeddium.options.use_gpu_occlusion_culling.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.MEDIUM)
+                        .setEnabled(GpuOcclusionCuller.isSupported())
+                        .setBinding((opts, value) -> opts.performance.useGpuOcclusionCulling = value, opts -> opts.performance.useGpuOcclusionCulling)
                         .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
                         .build()
                 )

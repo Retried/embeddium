@@ -49,6 +49,7 @@ public class SodiumGameOptions {
         public boolean useFogOcclusion = true;
         public boolean useRayOcclusionCulling = true;
         public boolean useAsyncOcclusionCulling = false;
+        public boolean useGpuOcclusionCulling = false;
         public boolean useBlockFaceCulling = true;
         public boolean useCompactVertexFormat = true;
         @SerializedName("use_translucent_face_sorting_v2")
