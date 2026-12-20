@@ -92,8 +92,10 @@ public class RenderSectionManager {
     // Embeddium: null unless the "async occlusion culling" option was on when this renderer was created
     private final @Nullable AsyncOcclusionCuller asyncOcclusionCuller;
 
-    // Embeddium: null unless the "GPU occlusion culling" option was on (and supported) when this renderer was created
-    private final @Nullable GpuOcclusionCuller gpuOcclusionCuller;
+    // Embeddium: null unless the "GPU occlusion culling" option is on (and supported). Created and deleted when the
+    // option changes, so changing it needs no renderer reload.
+    private @Nullable GpuOcclusionCuller gpuOcclusionCuller;
+    private boolean gpuOcclusionCullerFailed;
 
     // Embeddium: the render frame of the last async result taken into the render lists
     private int lastReplayedFrame = -1;
@@ -142,8 +144,6 @@ public class RenderSectionManager {
                 ? new AsyncOcclusionCuller(Long2ReferenceMaps.unmodifiable(Long2ReferenceMaps.synchronize(this.sectionByPosition, this.sectionByPositionLock)), this.world)
                 : null;
 
-        this.gpuOcclusionCuller = createGpuOcclusionCuller();
-
         this.rebuildLists = new EnumMap<>(ChunkUpdateType.class);
 
         for (var type : ChunkUpdateType.values()) {
@@ -153,21 +153,40 @@ public class RenderSectionManager {
         this.translucencySorting = SodiumClientMod.canApplyTranslucencySorting();
     }
 
-    private static @Nullable GpuOcclusionCuller createGpuOcclusionCuller() {
-        if (!SodiumClientMod.options().performance.useGpuOcclusionCulling || ShaderModBridge.isNvidiumEnabled()) {
-            return null;
+    /**
+     * Embeddium: creates or deletes the GPU occlusion culler to follow the option.
+     */
+    private void updateGpuOcclusionCuller() {
+        boolean wanted = SodiumClientMod.options().performance.useGpuOcclusionCulling && !ShaderModBridge.isNvidiumEnabled();
+
+        if (!wanted) {
+            this.gpuOcclusionCullerFailed = false;
+
+            if (this.gpuOcclusionCuller != null) {
+                this.gpuOcclusionCuller.delete(this.regions.getLoadedRegions());
+                this.gpuOcclusionCuller = null;
+            }
+
+            return;
         }
+
+        if (this.gpuOcclusionCuller != null || this.gpuOcclusionCullerFailed) {
+            return;
+        }
+
+        // only try once until the option is turned off and on again
+        this.gpuOcclusionCullerFailed = true;
 
         if (!GpuOcclusionCuller.isSupported()) {
             SodiumClientMod.logger().warn("GPU occlusion culling is enabled, but needs OpenGL 4.3, which this graphics card or driver does not provide");
-            return null;
+            return;
         }
 
         try {
-            return new GpuOcclusionCuller();
+            this.gpuOcclusionCuller = new GpuOcclusionCuller();
+            this.gpuOcclusionCullerFailed = false;
         } catch (RuntimeException e) {
             SodiumClientMod.logger().error("Could not set up GPU occlusion culling, it stays off", e);
-            return null;
         }
     }
 
@@ -176,6 +195,8 @@ public class RenderSectionManager {
      * is drawn.
      */
     public void beginGpuOcclusionFrame(double cameraX, double cameraY, double cameraZ) {
+        this.updateGpuOcclusionCuller();
+
         if (this.gpuOcclusionCuller != null) {
             this.gpuOcclusionCuller.beginFrame(this.regions.getLoadedRegions(), cameraX, cameraY, cameraZ, canUseGpuOcclusion());
         }
@@ -762,6 +783,7 @@ public class RenderSectionManager {
 
         if (this.gpuOcclusionCuller != null) {
             this.gpuOcclusionCuller.delete(this.regions.getLoadedRegions());
+            this.gpuOcclusionCuller = null;
         }
 
         for (var result : this.collectChunkBuildResults()) {

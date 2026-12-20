@@ -173,7 +173,7 @@ public class EmbeddiumGameTests {
     }
 
     /**
-     * Turns on GPU occlusion culling, reloads the renderer and waits until a test drawn on the GPU has been read back,
+     * Turns on GPU occlusion culling (no renderer reload needed) and waits until a test drawn on the GPU has been read back,
      * then restores the option. Passes without checking if the OpenGL context has no OpenGL 4.3.
      */
     @GameTest(timeoutTicks = 600)
@@ -200,19 +200,15 @@ public class EmbeddiumGameTests {
                             SodiumClientMod.options().performance.useGpuOcclusionCulling = true;
                             // automated tests run with flawless frames, which pause GPU occlusion culling
                             setFlawlessFrames(false);
-                            Minecraft.getInstance().levelRenderer.allChanged();
                             stage.set(1);
                             return;
                         }
                         var culler = renderer.getGpuOcclusionCuller();
-                        if (culler == null) {
-                            failure.set("renderer did not start the GPU occlusion culler, see log");
-                        } else if (culler.getLastTestedCount() == 0) {
-                            return; // no result read back yet
+                        if (culler == null || culler.getLastTestedCount() == 0) {
+                            return; // culler not created yet (next frame) or no result read back yet
                         }
                         SodiumClientMod.options().performance.useGpuOcclusionCulling = originalValue;
                         setFlawlessFrames(true);
-                        Minecraft.getInstance().levelRenderer.allChanged();
                         stage.set(2);
                     } finally {
                         pending.set(false);

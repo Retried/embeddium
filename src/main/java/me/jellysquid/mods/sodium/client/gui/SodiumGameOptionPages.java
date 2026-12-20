@@ -414,7 +414,6 @@ public class SodiumGameOptionPages {
                         .setImpact(OptionImpact.MEDIUM)
                         .setEnabled(GpuOcclusionCuller.isSupported())
                         .setBinding((opts, value) -> opts.performance.useGpuOcclusionCulling = value, opts -> opts.performance.useGpuOcclusionCulling)
-                        .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
                         .build()
                 )
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
