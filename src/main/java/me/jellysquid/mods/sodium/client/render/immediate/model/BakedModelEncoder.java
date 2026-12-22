@@ -29,6 +29,17 @@ public class BakedModelEncoder {
     }
 
     public static void writeQuadVertices(VertexBufferWriter writer, PoseStack.Pose matrices, ModelQuadView quad, int color, int light, int overlay) {
+        writeQuadVertices(writer, matrices, quad, null, color, light, overlay);
+    }
+
+    /**
+     * @param colors the final ABGR color of each vertex, used instead of the colors in the quad
+     */
+    public static void writeQuadVertices(VertexBufferWriter writer, PoseStack.Pose matrices, ModelQuadView quad, int[] colors, int light, int overlay) {
+        writeQuadVertices(writer, matrices, quad, colors, -1, light, overlay);
+    }
+
+    private static void writeQuadVertices(VertexBufferWriter writer, PoseStack.Pose matrices, ModelQuadView quad, int[] colors, int color, int light, int overlay) {
         Matrix3fExtended matNormal = Matrix3fExtended.get(matrices.normal());
         Matrix4fExtended matPosition = Matrix4fExtended.get(matrices.pose());
 
@@ -50,7 +61,7 @@ public class BakedModelEncoder {
                 float yt = matPosition.transformVecY(x, y, z);
                 float zt = matPosition.transformVecZ(x, y, z);
 
-                ModelVertex.write(ptr, xt, yt, zt, multARGBInts(quad.getColor(i), color), quad.getTexU(i), quad.getTexV(i), overlay, ModelQuadUtil.mergeBakedLight(quad.getLight(i), light), mergeNormalAndMult(quad.getForgeNormal(i), normal, matNormal));
+                ModelVertex.write(ptr, xt, yt, zt, colors != null ? colors[i] : multARGBInts(quad.getColor(i), color), quad.getTexU(i), quad.getTexV(i), overlay, ModelQuadUtil.mergeBakedLight(quad.getLight(i), light), mergeNormalAndMult(quad.getForgeNormal(i), normal, matNormal));
                 ptr += ModelVertex.STRIDE;
             }
 

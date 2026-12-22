@@ -33,7 +33,9 @@ import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.SingleThreadedRandomSource;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.client.model.data.ModelData;
 import org.embeddedt.embeddium.api.BlockRendererRegistry;
+import org.embeddedt.embeddium.compat.fusion.FusionCompat;
 import org.embeddedt.embeddium.compat.snowrealmagic.SnowRealMagicCompat;
 import org.embeddedt.embeddium.api.model.EmbeddiumBakedModelExtension;
 import org.embeddedt.embeddium.impl.render.chunk.sprite.SpriteTransparencyLevel;
@@ -82,6 +84,9 @@ public class BlockRenderer {
 
     /** Collects quads of FRAPI models (e.g. from Reforgium) when there is no FRAPI render handler; created on first use */
     private FRAPIQuadCollector frapiQuadCollector;
+
+    /** Splits models changed by Fusion's block model modifiers into their parts; created on first use */
+    private FusionCompat.Renderer fusionRenderer;
 
     private final ChunkColorWriter colorEncoder = ChunkColorWriter.get();
 
@@ -133,6 +138,22 @@ public class BlockRenderer {
      * @param buffers the buffer to output geometry to
      */
     public void renderModel(BlockRenderContext ctx, ChunkBuildBuffers buffers) {
+        // Snow! Real Magic's snowy blocks are drawn by its own hook (its Rubidium mixin target no longer exists)
+        if (SnowRealMagicCompat.shouldRedirect(ctx.state())) {
+            this.renderSnowRealMagic(ctx, buffers);
+            return;
+        }
+
+        // Each part of a model changed by a Fusion block model modifier can have its own offset
+        if (FusionCompat.isModifierModel(ctx.model())) {
+            this.renderFusionModel(ctx, buffers);
+            return;
+        }
+
+        this.renderModel(ctx, buffers, ctx.state().getOffset(ctx.localSlice(), ctx.pos()));
+    }
+
+    private void renderModel(BlockRenderContext ctx, ChunkBuildBuffers buffers, Vec3 renderOffset) {
         var material = DefaultMaterials.forRenderLayer(ctx.renderLayer());
         var meshBuilder = buffers.get(material);
 
@@ -140,13 +161,6 @@ public class BlockRenderer {
 
         LightMode mode = this.getLightingMode(ctx.state(), ctx.model(), ctx.localSlice(), ctx.pos(), ctx.renderLayer());
         LightPipeline lighter = this.lighters.getLighter(mode);
-        Vec3 renderOffset = ctx.state().getOffset(ctx.localSlice(), ctx.pos());
-
-        // Snow! Real Magic's snowy blocks are drawn by its own hook (its Rubidium mixin target no longer exists)
-        if (SnowRealMagicCompat.shouldRedirect(ctx.state())) {
-            this.renderSnowRealMagic(ctx, buffers);
-            return;
-        }
 
         // Process custom renderers
         customRenderers.clear();
@@ -194,6 +208,24 @@ public class BlockRenderer {
         if (!all.isEmpty()) {
             this.quadRenderingFlags = nullCullfaceFlags;
             this.renderQuadList(ctx, material, lighter, colorizer, renderOffset, buffers, meshBuilder, all, null);
+        }
+    }
+
+    private void renderFusionModel(BlockRenderContext ctx, ChunkBuildBuffers buffers) {
+        if (this.fusionRenderer == null) {
+            this.fusionRenderer = new FusionCompat.Renderer();
+        }
+
+        final BakedModel ownModel = ctx.model();
+        final ModelData ownModelData = ctx.modelData();
+
+        try {
+            this.fusionRenderer.render(ctx.localSlice(), ctx.pos(), ctx.state(), ownModel, ownModelData, (model, modelData, offset) -> {
+                ctx.swap(model, modelData);
+                this.renderModel(ctx, buffers, offset);
+            });
+        } finally {
+            ctx.swap(ownModel, ownModelData);
         }
     }
 
@@ -439,6 +471,11 @@ public class BlockRenderer {
             }
         } else {
             Arrays.fill(vertexColors, 0xFFFFFFFF);
+        }
+
+        if (FusionCompat.isFusionTint(quad.getColorIndex())) {
+            int tint = FusionCompat.getQuadTint((BakedQuad) quad, ctx.state(), ctx.localSlice(), ctx.pos(), vertexColors[0]);
+            Arrays.fill(vertexColors, tint | 0xFF000000);
         }
 
         return vertexColors;

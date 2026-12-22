@@ -30,7 +30,7 @@
 |---|---|
 | Minecraft | 1.19.2 |
 | Forge | 43.3.8 lub nowszy (wersja używana przez Valhelsię 5.3.0) |
-| Wersja moda | 0.3.41 |
+| Wersja moda | 0.3.42 |
 | Gałąź | `19.2/modernized` (na bazie Embeddium 0.3.31 dla 1.19.2) |
 | Licencja | LGPL-3.0, tak jak oryginał |
 

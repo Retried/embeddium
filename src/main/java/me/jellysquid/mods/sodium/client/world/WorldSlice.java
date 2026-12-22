@@ -78,7 +78,8 @@ public class WorldSlice implements BlockAndTintGetter, BiomeColorView, RenderAtt
     private static final BlockState EMPTY_BLOCK_STATE = Blocks.AIR.defaultBlockState();
 
     // The world this slice has copied data from
-    public final ClientLevel world;
+    // Embeddium: must be declared as Level, mods built for 1.19.2 (e.g. Fusion) shadow it with that type
+    public final Level world;
 
     // The accessor used for fetching biome data from the slice
     private final BiomeSlice biomeSlice;
@@ -184,7 +185,7 @@ public class WorldSlice implements BlockAndTintGetter, BiomeColorView, RenderAtt
             }
         }
 
-        this.biomeSlice.update(this.world, context);
+        this.biomeSlice.update((ClientLevel) this.world, context);
         this.biomeColors.update(context);
     }
 

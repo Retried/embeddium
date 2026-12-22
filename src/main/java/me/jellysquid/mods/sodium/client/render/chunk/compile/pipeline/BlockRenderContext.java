@@ -66,6 +66,15 @@ public class BlockRenderContext {
     }
 
     /**
+     * Embeddium: replaces the model and its data while keeping everything else. Used to draw the parts of a Fusion
+     * model (see FusionCompat); callers restore the previous values.
+     */
+    void swap(BakedModel model, ModelData modelData) {
+        this.model = model;
+        this.modelData = modelData;
+    }
+
+    /**
      * @return The position (in world space) of the block being rendered
      */
     public BlockPos pos() {
