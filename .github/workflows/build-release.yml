@@ -1,10 +1,14 @@
-# Used when a version tag (e.g. 0.3.32) is pushed
-# Builds a clean release jar (no beta suffix) and attaches it to a GitHub Release for that tag
+# Publishes a GitHub Release with a clean release jar (no beta suffix), after the in-game tests pass:
+# - when a push to 19.2/modernized carries a mod_version (gradle.properties) that has no <version>-mc1.19.2 tag yet;
+#   the tag is created together with the release. Pushes that don't change the version end after the first job
+# - when a version tag (e.g. 0.3.32) is pushed by hand
 # This does not make use of any caching as to ensure a clean build
 name: build-release
 
 on:
   push:
+    branches:
+      - '19.2/modernized'
     tags:
       - '*'
   workflow_dispatch:
@@ -13,17 +17,54 @@ on:
         description: 'Existing tag to build and release'
         required: true
 
+# A newer push waits for the running release instead of racing it for the same tag
+concurrency:
+  group: build-release-${{ inputs.tag || github.ref }}
+
 permissions:
   contents: write
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      release: ${{ steps.version.outputs.release }}
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.sha }}
+          fetch-depth: 0
+      - name: Decide what to release
+        id: version
+        env:
+          # Empty on a branch push: the tag then comes from gradle.properties
+          GIVEN_TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
+        run: |
+          set -euo pipefail
+          if [ -n "$GIVEN_TAG" ]; then
+            printf 'tag=%s\nrelease=true\n' "$GIVEN_TAG" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          version=$(sed -nE 's/^\s*mod_version\s*=\s*(\S+)\s*$/\1/p' gradle.properties)
+          [ -n "$version" ] || { echo "::error::No mod_version in gradle.properties"; exit 1; }
+          tag="$version-mc1.19.2"
+          # A tag on this very commit means that a release run is being repeated
+          tagged=$(git rev-parse -q --verify "refs/tags/$tag^{commit}" || true)
+          if [ -z "$tagged" ] || [ "$tagged" = "$(git rev-parse HEAD)" ]; then release=true; else release=false; fi
+          echo "Version $version, tag $tag, release: $release" | tee -a "$GITHUB_STEP_SUMMARY"
+          printf 'tag=%s\nrelease=%s\n' "$tag" "$release" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: version
+    if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout sources
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ inputs.tag || github.sha }}
           fetch-depth: 0
       - name: Set up JDK
         uses: actions/setup-java@v4
@@ -39,9 +80,12 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.tag || github.ref_name }}
-          name: Embeddium ${{ inputs.tag || github.ref_name }} (MC 1.19.2, Forge 43.3.8)
+          tag_name: ${{ needs.version.outputs.tag }}
+          # Used only when the tag doesn't exist yet
+          target_commitish: ${{ github.sha }}
+          name: Embeddium ${{ needs.version.outputs.tag }} (MC 1.19.2, Forge 43.3.8)
           generate_release_notes: true
+          fail_on_unmatched_files: true
           # Only the main jar: skip -slim and -sources
           files: |
             build/libs/*[0-9].jar
