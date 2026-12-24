@@ -1,6 +1,7 @@
 package org.embeddedt.embeddium.render.frapi;
 
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import me.jellysquid.mods.sodium.client.util.ModelQuadUtil;
 import net.fabricmc.fabric.api.renderer.v1.RendererAccess;
 import net.fabricmc.fabric.api.renderer.v1.material.BlendMode;
 import net.fabricmc.fabric.api.renderer.v1.material.RenderMaterial;
@@ -12,6 +13,7 @@ import net.fabricmc.fabric.api.renderer.v1.mesh.QuadView;
 import net.fabricmc.fabric.api.renderer.v1.model.FabricBakedModel;
 import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
@@ -58,6 +60,8 @@ public class FRAPIQuadCollector implements RenderContext {
     private final Consumer<Mesh> meshConsumer = mesh -> mesh.forEach(quad -> {
         this.clearQuad();
         quad.copyTo(this.target);
+        // Indigo's and Indium's copyTo keep the target's material
+        this.target.material(quad.material());
         this.emitQuad();
     });
     private final Consumer<QuadView> meshQuadConsumer = this::addMeshQuad;
@@ -69,10 +73,11 @@ public class FRAPIQuadCollector implements RenderContext {
     /** What models see as the emitter: forwards to {@link #target}, but applies transforms on emit */
     private QuadEmitter emitter;
 
-    private Class<?> blendModeClass;
-    private Method blendModeMethod;
+    /** Readers for the materials of the registered renderer, created on first use */
+    private MaterialReader materialReader;
 
-    private RenderMaterial standardMaterial;
+    /** Materials for quads of vanilla models, by [has shade][has ambient occlusion] */
+    private final RenderMaterial[][] vanillaMaterials = new RenderMaterial[2][2];
 
     private BlockAndTintGetter level;
     private BlockState state;
@@ -154,10 +159,16 @@ public class FRAPIQuadCollector implements RenderContext {
         return LAYERS.get(index);
     }
 
-    private RenderMaterial standardMaterial() {
-        RenderMaterial material = this.standardMaterial;
+    private RenderMaterial vanillaMaterial(BakedQuad quad) {
+        int shade = quad.isShade() ? 1 : 0;
+        int ao = quad.hasAmbientOcclusion() ? 1 : 0;
+        RenderMaterial material = this.vanillaMaterials[shade][ao];
         if (material == null) {
-            this.standardMaterial = material = RendererAccess.INSTANCE.getRenderer().materialFinder().find();
+            material = RendererAccess.INSTANCE.getRenderer().materialFinder()
+                    .disableDiffuse(0, shade == 0)
+                    .disableAo(0, ao == 0)
+                    .find();
+            this.vanillaMaterials[shade][ao] = material;
         }
         return material;
     }
@@ -232,31 +243,83 @@ public class FRAPIQuadCollector implements RenderContext {
     }
 
     /**
-     * The public material API has no getter for the blend mode; both Indigo's and Indium's material implementations
-     * have {@code blendMode(int)}.
+     * The public material API has no getters; both Indigo's and Indium's material implementations have these methods,
+     * which take the sprite index. A property that cannot be read counts as not set.
      */
-    private BlendMode blendMode(RenderMaterial material) {
-        Class<?> cls = material.getClass();
-        if (cls != this.blendModeClass) {
-            this.blendModeClass = cls;
+    private static class MaterialReader {
+        private final Class<?> materialClass;
+        private final Method blendMode, emissive, disableDiffuse, disableAo, disableColorIndex;
+
+        private MaterialReader(Class<?> materialClass) {
+            this.materialClass = materialClass;
+            this.blendMode = find(materialClass, "blendMode", BlendMode.class);
+            this.emissive = find(materialClass, "emissive", boolean.class);
+            this.disableDiffuse = find(materialClass, "disableDiffuse", boolean.class);
+            this.disableAo = find(materialClass, "disableAo", boolean.class);
+            this.disableColorIndex = find(materialClass, "disableColorIndex", boolean.class);
+        }
+
+        private static Method find(Class<?> cls, String name, Class<?> returnType) {
             try {
-                this.blendModeMethod = cls.getMethod("blendMode", int.class);
+                Method method = cls.getMethod(name, int.class);
+                return method.getReturnType() == returnType ? method : null;
             } catch (NoSuchMethodException e) {
-                this.blendModeMethod = null;
+                return null;
             }
         }
-        if (this.blendModeMethod != null) {
+
+        private static Object read(Method method, RenderMaterial material) {
+            if (method == null) {
+                return null;
+            }
             try {
-                return (BlendMode) this.blendModeMethod.invoke(material, 0);
-            } catch (ReflectiveOperationException | ClassCastException ignored) {
+                return method.invoke(material, 0);
+            } catch (ReflectiveOperationException e) {
+                return null;
             }
         }
-        return BlendMode.DEFAULT;
+
+        private BlendMode blendMode(RenderMaterial material) {
+            return read(this.blendMode, material) instanceof BlendMode mode ? mode : BlendMode.DEFAULT;
+        }
+
+        private static boolean flag(Method method, RenderMaterial material) {
+            return Boolean.TRUE.equals(read(method, material));
+        }
     }
 
     private void addMeshQuad(QuadView quad) {
-        int layer = this.layerIndex(this.blendMode(quad.material()));
-        this.addQuad(layer, quad.cullFace(), quad.toBakedQuad(0, findSprite(quad), false));
+        RenderMaterial material = quad.material();
+        MaterialReader reader = this.materialReader;
+        if (reader == null || reader.materialClass != material.getClass()) {
+            this.materialReader = reader = new MaterialReader(material.getClass());
+        }
+
+        int[] vertices = new int[QuadView.VANILLA_QUAD_STRIDE];
+        quad.toVanilla(0, vertices, 0, false);
+
+        boolean emissive = MaterialReader.flag(reader.emissive, material);
+        for (int i = 0; i < 4; i++) {
+            int offset = ModelQuadUtil.vertexOffset(i);
+            // toVanilla copies the color as is, but it is ARGB in FRAPI and ABGR in the vertex format
+            vertices[offset + ModelQuadUtil.COLOR_INDEX] = swapRedBlue(vertices[offset + ModelQuadUtil.COLOR_INDEX]);
+            if (emissive) {
+                vertices[offset + ModelQuadUtil.LIGHT_INDEX] = LightTexture.FULL_BRIGHT;
+            }
+        }
+
+        // QuadView.toBakedQuad ignores all of these material properties
+        int colorIndex = MaterialReader.flag(reader.disableColorIndex, material) ? -1 : quad.colorIndex();
+        boolean shade = !MaterialReader.flag(reader.disableDiffuse, material);
+        boolean ambientOcclusion = !MaterialReader.flag(reader.disableAo, material);
+
+        this.addQuad(this.layerIndex(reader.blendMode(material)), quad.cullFace(),
+                new BakedQuad(vertices, colorIndex, quad.lightFace(), findSprite(quad), shade, ambientOcclusion));
+    }
+
+    /** Converts a color between ARGB and ABGR */
+    private static int swapRedBlue(int color) {
+        return (color & 0xFF00FF00) | ((color >> 16) & 0xFF) | ((color & 0xFF) << 16);
     }
 
     private void addQuad(int layer, Direction cullFace, BakedQuad quad) {
@@ -339,10 +402,13 @@ public class FRAPIQuadCollector implements RenderContext {
                         self.addQuad(defaultLayer, face, quad);
                     }
                 } else {
-                    RenderMaterial material = self.standardMaterial();
                     for (BakedQuad quad : modelQuads) {
                         self.clearQuad();
-                        self.target.fromVanilla(quad, material, face);
+                        self.target.fromVanilla(quad, self.vanillaMaterial(quad), face);
+                        // fromVanilla copies the color as is, but transforms expect ARGB
+                        for (int i = 0; i < 4; i++) {
+                            self.target.spriteColor(i, 0, swapRedBlue(self.target.spriteColor(i, 0)));
+                        }
                         self.emitQuad();
                     }
                 }

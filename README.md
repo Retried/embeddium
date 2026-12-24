@@ -30,7 +30,7 @@
 |---|---|
 | Minecraft | 1.19.2 |
 | Forge | 43.3.8 or newer (the version Valhelsia 5.3.0 uses) |
-| Mod version | 0.3.42 |
+| Mod version | 0.3.43 |
 | Branch | `19.2/modernized` (based on Embeddium 0.3.31 for 1.19.2) |
 | License | LGPL-3.0, same as upstream |
 
@@ -143,7 +143,10 @@ The **Source** column says where a change comes from:
 | Snowy blocks from Snow! Real Magic (0.3.35) | Snow-covered slabs, stairs and fences render again and no longer cause x-ray into caves. | own |
 | Connected textures from Connectedness (0.3.35) | Connected textures (e.g. glass) work again. | own |
 | Biomes for Connectedness (0.3.35) | Biome-restricted connected textures (`biomes=` in resource packs) work again. | own |
+| Emissive textures and overlays from Connectedness (0.3.43) | Emissive textures (`_e`) in resource packs glow again instead of being dark with an opaque background, and tinted overlays have the right color. | own |
+| Colors at the edges of cutout textures (0.3.43) | With mipmaps on, transparent pixels were filled with the average color with red and blue swapped, which could tint edges at a distance. | own |
 | Fusion 1.3.18 (0.3.42) | The game starts with Fusion again, and its connected textures, texture tinting and block model modifiers work in the world and on items. | own |
+| Falling blocks with Reforgium (0.3.43) | Falling gravel and sand no longer crash the game (`NoSuchMethodError: LightDataAccess.get`) when Reforgium is installed. | own |
 | Water around big dripleaf (0.3.39) | Fixes holes in water around flooded big dripleaf (workaround for MC-227038). | idea from Sodium `5088562` (PolyForm), own code |
 | Clear error on a wrong version | `mods.toml` requires `minecraft [1.19.2]` and `forge [43.3.8,)`, so a wrong version gives a message instead of a crash. | own |
 
@@ -157,7 +160,9 @@ The **Source** column says where a change comes from:
 - **Snow! Real Magic.** It draws snowy blocks through a mixin into a Rubidium class that Embeddium no longer has. The blocks didn't render at all but still hid neighbouring faces, which caused the x-ray. Embeddium now calls Snow! Real Magic's rendering itself.
 - **Connectedness.** Connectedness (a Continuity port) draws connected textures through the Fabric Rendering API from Reforgium, which hooks into Rubidium classes that Embeddium no longer has. Embeddium now runs such models itself through the public FRAPI API and draws their quads through the normal path.
 - **Connectedness biomes.** Connectedness reads the block's biome during chunk building through `WorldSlice.getBiomeAccess()` from Rubidium, looked up by reflection. Embeddium now has this method and returns the biome from the chunk data copy.
+- **Connectedness materials.** Quads built through the Fabric Rendering API carry a material (render layer, emissive, no shading, no ambient occlusion). The renderer in Reforgium drops the material when a quad is copied and ignores most of it when a quad is converted to a vanilla one, so Embeddium now carries it over itself and converts vertex colors from ARGB to ABGR.
 - **Fusion.** Fusion is built against the official Embeddium 0.3.18.1. Embeddium again has what its mixins need: the class `me.jellysquid.mods.sodium.client.util.color.ColorARGB`, the field `WorldSlice.world` of type `Level`, and the `ModelQuadView.getColor` call in `ItemRenderer.renderQuadList`. Fusion's terrain mixin targets a class that no longer exists, so Embeddium does its job itself (random offsets of added models, tinting by texture). The log line `@Mixin target ...pipeline.BlockRenderer was not found` from Fusion is harmless.
+- **Reforgium.** Reforgium draws falling blocks and blocks moved by pistons itself and asks Embeddium for light through methods that return `long`, as in Rubidium and the official Embeddium 0.3.18.1. Embeddium 0.3.31 and newer return `int`. With Reforgium installed, Embeddium now has both versions, so `ambient-occlusion-mode=vanilla` in `config/reforgium-renderer.properties` is not needed.
 - **Big dripleaf.** It was registered as an occluding block although the leaf covers only part of it, so neighbouring faces were skipped. It no longer hides neighbouring faces (light is unchanged). Turn off with `mixin.workarounds.big_dripleaf_occlusion=false` in `config/embeddium-mixins.properties`.
 
 </details>
