@@ -30,7 +30,7 @@
 |---|---|
 | Minecraft | 1.19.2 |
 | Forge | 43.3.8 lub nowszy (wersja używana przez Valhelsię 5.3.0) |
-| Wersja moda | 0.3.42 |
+| Wersja moda | 0.3.43 |
 | Gałąź | `19.2/modernized` (na bazie Embeddium 0.3.31 dla 1.19.2) |
 | Licencja | LGPL-3.0, tak jak oryginał |
 
@@ -143,7 +143,10 @@ Kolumna **Źródło** mówi, skąd pochodzi zmiana:
 | Bloki ze śniegiem z Snow! Real Magic (0.3.35) | Zaśnieżone półpłytki, schody i płoty znów się rysują i nie robią już „x-raya” do jaskiń. | własna |
 | Połączone tekstury z Connectedness (0.3.35) | Połączone tekstury (np. szkła) znów działają. | własna |
 | Biomy dla Connectedness (0.3.35) | Połączone tekstury ograniczone do biomów (`biomes=` w paczkach zasobów) znów działają. | własna |
+| Świecące tekstury i nakładki z Connectedness (0.3.43) | Świecące tekstury (`_e`) z paczek zasobów znów świecą, zamiast być ciemne i mieć nieprzezroczyste tło, a barwione nakładki mają właściwy kolor. | własna |
+| Kolory na brzegach tekstur z przezroczystością (0.3.43) | Przy włączonych mipmapach przezroczyste piksele dostawały średni kolor z zamienionym czerwonym i niebieskim, co mogło barwić brzegi z daleka. | własna |
 | Fusion 1.3.18 (0.3.42) | Gra znów uruchamia się z Fusion, a jego połączone tekstury, kolorowanie tekstur i modyfikatory modeli bloków działają w świecie i na przedmiotach. | własna |
+| Spadające bloki z Reforgium (0.3.43) | Spadający żwir i piasek nie wywalają już gry (`NoSuchMethodError: LightDataAccess.get`), gdy zainstalowane jest Reforgium. | własna |
 | Woda przy dużym spadkoroślu (0.3.39) | Koniec z dziurami w wodzie wokół zalanego dużego spadkorośla (obejście MC-227038). | pomysł z Sodium `5088562` (PolyForm), kod własny |
 | Czytelny błąd przy złej wersji | `mods.toml` wymaga `minecraft [1.19.2]` i `forge [43.3.8,)`, więc zła wersja daje komunikat zamiast crasha. | własna |
 
@@ -157,7 +160,9 @@ Kolumna **Źródło** mówi, skąd pochodzi zmiana:
 - **Snow! Real Magic.** Rysuje zaśnieżone bloki przez mixin do klasy Rubidium, której Embeddium już nie ma. Takie bloki nie rysowały się wcale, a mimo to zasłaniały sąsiednie ściany, stąd „x-ray”. Embeddium wywołuje teraz renderowanie Snow! Real Magic sam.
 - **Connectedness.** Connectedness (port Continuity) rysuje połączone tekstury przez Fabric Rendering API z moda Reforgium, który podpina się pod klasy Rubidium, których Embeddium już nie ma. Embeddium uruchamia teraz takie modele samo, przez publiczne API FRAPI, i rysuje ich czworokąty zwykłą ścieżką.
 - **Biomy dla Connectedness.** Connectedness odczytuje biom bloku podczas budowania chunka przez metodę `WorldSlice.getBiomeAccess()` z Rubidium, szukaną refleksją. Embeddium ma teraz tę metodę i zwraca biom z kopii danych chunka.
+- **Materiały Connectedness.** Ściany budowane przez Fabric Rendering API mają materiał (warstwa renderowania, świecenie, brak cieniowania, brak ambient occlusion). Renderer w Reforgium gubi go przy kopiowaniu ściany i pomija większość przy zamianie na zwykłą ścianę, więc Embeddium samo go teraz przenosi, a kolory wierzchołków zamienia z ARGB na ABGR.
 - **Fusion.** Fusion jest budowany pod oficjalne Embeddium 0.3.18.1. Embeddium znów ma to, czego wymagają jego mixiny: klasę `me.jellysquid.mods.sodium.client.util.color.ColorARGB`, pole `WorldSlice.world` typu `Level` i wywołanie `ModelQuadView.getColor` w `ItemRenderer.renderQuadList`. Mixin Fusion do terenu celuje w klasę, której już nie ma, więc Embeddium robi to samo (losowe przesunięcia dodanych modeli, kolorowanie według tekstury). Wpis `@Mixin target ...pipeline.BlockRenderer was not found` od Fusion w logu jest nieszkodliwy.
+- **Reforgium.** Reforgium samo rysuje spadające bloki i bloki przesuwane tłokami, a o światło pyta Embeddium metodami zwracającymi `long`, jak w Rubidium i oficjalnym Embeddium 0.3.18.1. Embeddium 0.3.31 i nowsze zwraca `int`. Gdy Reforgium jest zainstalowane, Embeddium ma teraz obie wersje, więc `ambient-occlusion-mode=vanilla` w `config/reforgium-renderer.properties` nie jest potrzebne.
 - **Duży spadkorośl.** Był rejestrowany jako blok zasłaniający, choć liść zakrywa tylko część bloku, więc ściany sąsiadów były pomijane. Nie zasłania już sąsiednich ścian (nie zmienia to światła). Wyłączenie: `mixin.workarounds.big_dripleaf_occlusion=false` w `config/embeddium-mixins.properties`.
 
 </details>

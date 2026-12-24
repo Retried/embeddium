@@ -192,6 +192,42 @@ public abstract class LightDataAccess {
         }
     }
 
+    /*
+     * Compatibility with mods built against Rubidium or the official Embeddium for 1.19.2 (e.g. Reforgium), where the
+     * light data is a long. The matching long get/compute methods are added by modcompat.reforgium.LightDataAccessMixin,
+     * because they differ from the ones above only in the return type.
+     */
+
+    /** Set in every legacy word, since caches in other mods treat 0 as "not computed yet" */
+    private static final long LEGACY_COMPUTED_BIT = 1L << 60;
+
+    public static long toLegacyWord(int word) {
+        return Integer.toUnsignedLong(word) | LEGACY_COMPUTED_BIT;
+    }
+
+    public static int unpackLM(long word) {
+        return getEmissiveLightmap((int) word);
+    }
+
+    public static float unpackAO(long word) {
+        return unpackAO((int) word);
+    }
+
+    /**
+     * Unlike {@link #unpackOP(int)}, the legacy flag is true if the block is <em>not</em> opaque.
+     */
+    public static boolean unpackOP(long word) {
+        return !unpackOP((int) word);
+    }
+
+    public static boolean unpackFO(long word) {
+        return unpackFO((int) word);
+    }
+
+    public static boolean unpackFC(long word) {
+        return unpackFC((int) word);
+    }
+
     public BlockAndTintGetter getWorld() {
         return this.world;
     }
