@@ -16,6 +16,7 @@ import org.embeddedt.embeddium.impl.render.chunk.compile.GlobalChunkBuildContext
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
@@ -28,12 +29,20 @@ public class ChunkBuilder {
      */
     private static final int MBS_PER_CHUNK_BUILDER = 64;
     /**
-     * The number of tasks to allow in the queue per available worker thread. This value should be kept conservative
-     * to avoid the threads becoming backlogged and failing to keep up with changes in chunk visibility (e.g.
-     * camera movement). However, it also needs to be large enough that the thread is not spending part of the
-     * frame doing nothing. 2 seems to be a decent value, and is what Sodium 0.2 used.
+     * The smallest number of tasks to allow in the queue per available worker thread. This value should be kept
+     * conservative to avoid the threads becoming backlogged and failing to keep up with changes in chunk visibility
+     * (e.g. camera movement). 2 is what Sodium 0.2 used.
      */
-    private static final int TASK_QUEUE_LIMIT_PER_WORKER = 2;
+    private static final int MIN_TASKS_PER_WORKER = 2;
+    /**
+     * Embeddium: the largest number of tasks to allow in the queue per available worker thread. Every task also costs
+     * the render thread some time (copying the world data, uploading the mesh), so this bounds the work of one frame.
+     */
+    private static final int MAX_TASKS_PER_WORKER = 16;
+    /**
+     * Embeddium: longer frames count as this long when the queue is sized, so that a single stall does not fill it.
+     */
+    private static final long MAX_FRAME_NANOS = TimeUnit.MILLISECONDS.toNanos(50);
 
     private final ChunkJobQueue queue = new ChunkJobQueue();
 
@@ -42,6 +51,12 @@ public class ChunkBuilder {
     private final AtomicInteger busyThreadCount = new AtomicInteger();
 
     private final ChunkBuildContext localContext;
+
+    /**
+     * Embeddium: moving average of how long a worker needs for one meshing task, or 0 if none has finished yet.
+     * Workers update it without a lock, because losing a sample now and then does not matter.
+     */
+    private volatile long averageMeshingNanos;
 
     public ChunkBuilder(ClientLevel world, ChunkVertexType vertexType) {
         GlobalChunkBuildContext.setMainThread();
@@ -68,9 +83,39 @@ public class ChunkBuilder {
     /**
      * Returns the remaining number of build tasks which should be scheduled this frame. If an attempt is made to
      * spawn more tasks than the budget allows, it will block until resources become available.
+     *
+     * <p>Embeddium: tasks are only handed out once per frame, so the queue has to last until the next frame. With a
+     * fixed limit, workers which finish their tasks sooner sit idle while visible sections wait to be built. The limit
+     * therefore follows the measured duration of the tasks.</p>
+     *
+     * @param frameNanos The duration of the last frame
      */
-    public int getSchedulingBudget() {
-        return Math.max(0, (this.threads.size() * TASK_QUEUE_LIMIT_PER_WORKER) - this.queue.size());
+    public int getSchedulingBudget(long frameNanos) {
+        return Math.max(0, (this.threads.size() * getTasksPerWorker(frameNanos, this.averageMeshingNanos)) - this.queue.size());
+    }
+
+    /**
+     * Returns the remaining number of sort tasks which should be scheduled this frame. A sort task counts as a quarter
+     * of a build task.
+     */
+    public int getSortSchedulingBudget() {
+        return Math.max(4, ((this.threads.size() * MIN_TASKS_PER_WORKER) - this.queue.size()) * 4);
+    }
+
+    private static int getTasksPerWorker(long frameNanos, long taskNanos) {
+        if (taskNanos <= 0) {
+            return MIN_TASKS_PER_WORKER;
+        }
+
+        // One more than fits into the frame, so that the worker is still busy when the next tasks arrive
+        long tasks = (Math.min(frameNanos, MAX_FRAME_NANOS) / taskNanos) + 1;
+
+        return (int) Mth.clamp(tasks, MIN_TASKS_PER_WORKER, MAX_TASKS_PER_WORKER);
+    }
+
+    private void recordMeshingTime(long nanos) {
+        long average = this.averageMeshingNanos;
+        this.averageMeshingNanos = Math.max(1, average == 0 ? nanos : average + ((nanos - average) / 16));
     }
 
     /**
@@ -223,7 +268,13 @@ public class ChunkBuilder {
                 ChunkBuilder.this.busyThreadCount.getAndIncrement();
 
                 try {
+                    long start = System.nanoTime();
+
                     job.execute(this.context);
+
+                    if (job.isMeshing() && !job.isCancelled()) {
+                        ChunkBuilder.this.recordMeshingTime(System.nanoTime() - start);
+                    }
                 } finally {
                     this.context.cleanup();
 
