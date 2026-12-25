@@ -125,6 +125,9 @@ public class RenderSectionManager {
      */
     private ChunkJobCollector previousFrameImportantRebuilds;
 
+    // Embeddium: when chunk updates were last scheduled, to know how long a frame takes
+    private long lastChunkUpdateTime;
+
     // Embeddium: chunk fade-in (fixed for the renderer's life: changing the option reloads the renderer)
     private final SodiumGameOptions.ChunkFadeInQuality chunkFadeIn = SodiumClientMod.options().quality.chunkFadeInQuality;
 
@@ -601,6 +604,11 @@ public class RenderSectionManager {
     }
 
     public void updateChunks(boolean updateImmediately) {
+        long updateTime = System.nanoTime();
+        // 0 for the first frame, which gives the smallest budget
+        long frameNanos = this.lastChunkUpdateTime == 0 ? 0 : updateTime - this.lastChunkUpdateTime;
+        this.lastChunkUpdateTime = updateTime;
+
         this.sectionCache.cleanup();
         this.regions.update();
 
@@ -612,7 +620,7 @@ public class RenderSectionManager {
         }
 
         var blockingRebuilds = new ChunkJobCollector(Integer.MAX_VALUE, this.buildResults::add);
-        var deferredRebuilds = new ChunkJobCollector(this.builder.getSchedulingBudget(), this.buildResults::add);
+        var deferredRebuilds = new ChunkJobCollector(this.builder.getSchedulingBudget(frameNanos), this.buildResults::add);
 
         if (!updateImmediately && SodiumClientMod.options().performance.getChunkUpdateMode() == SodiumGameOptions.ChunkUpdateMode.DEFER_ONE_FRAME) {
             var importantRebuilds = new ChunkJobCollector(Integer.MAX_VALUE, this.buildResults::add);
@@ -630,8 +638,7 @@ public class RenderSectionManager {
         this.submitRebuildTasks(updateImmediately ? blockingRebuilds : deferredRebuilds, ChunkUpdateType.REBUILD);
         this.submitRebuildTasks(updateImmediately ? blockingRebuilds : deferredRebuilds, ChunkUpdateType.INITIAL_BUILD);
 
-        // Count sort tasks as requiring a quarter of the resources of a mesh task
-        var deferredSorts = new ChunkJobCollector(Math.max(4, this.builder.getSchedulingBudget() * 4), this.buildResults::add);
+        var deferredSorts = new ChunkJobCollector(this.builder.getSortSchedulingBudget(), this.buildResults::add);
         this.submitRebuildTasks(updateImmediately ? blockingRebuilds : deferredSorts, ChunkUpdateType.SORT);
 
         blockingRebuilds.awaitCompletion(this.builder);

@@ -1,6 +1,7 @@
 package me.jellysquid.mods.sodium.client.render.chunk.compile.executor;
 
 import me.jellysquid.mods.sodium.client.render.chunk.compile.ChunkBuildContext;
+import me.jellysquid.mods.sodium.client.render.chunk.compile.tasks.ChunkBuilderMeshingTask;
 import me.jellysquid.mods.sodium.client.render.chunk.compile.tasks.ChunkBuilderTask;
 
 import java.util.function.Consumer;
@@ -73,6 +74,11 @@ public class ChunkJobTyped<TASK extends ChunkBuilderTask<OUTPUT>, OUTPUT>
     @Override
     public boolean isStarted() {
         return this.started;
+    }
+
+    @Override
+    public boolean isMeshing() {
+        return this.task instanceof ChunkBuilderMeshingTask;
     }
 
     @Override
